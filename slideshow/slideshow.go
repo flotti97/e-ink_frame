@@ -72,9 +72,11 @@ type Slideshow struct {
 	Panel     Panel
 	Shuffle   *Shuffle
 	StatePath string // where Shuffle is saved after every pick
-	Interval  time.Duration
-	Rand      *rand.Rand
-	Log       *log.Logger
+	// Interval is the time between Slides. Set it before Run; afterwards
+	// use SetSlideInterval.
+	Interval time.Duration
+	Rand     *rand.Rand
+	Log      *log.Logger
 	// Clock writes the time in words onto every Slide, stroke by stroke with
 	// partial Refreshes, and rewrites it every five minutes. Set it before
 	// Run; afterwards use SetClock.
@@ -89,8 +91,8 @@ type Slideshow struct {
 	// Fetch gets the dashboard at url, fitted to the panel. Nil means
 	// dashboard.Fetch.
 	Fetch func(ctx context.Context, url string) (*image.Gray, error)
-	// ConfigPath is the config file SetClock, SetTag and SetDashboard save
-	// to; "" saves nothing.
+	// ConfigPath is the config file SetClock, SetTag, SetDashboard and
+	// SetSlideInterval save to; "" saves nothing.
 	ConfigPath string
 
 	// Now is the time the Clock shows. Nil means time.Now.
@@ -223,6 +225,38 @@ func (s *Slideshow) SetDashboard(d dashboard.Settings) error {
 		return nil
 	}
 	return SaveDashboard(s.ConfigPath, d)
+}
+
+// Limits of the time between Slides, as SetSlideInterval takes it.
+const (
+	MinInterval = time.Minute
+	MaxInterval = 24 * time.Hour
+)
+
+// SlideInterval returns the time between Slides. It never waits for a Refresh.
+func (s *Slideshow) SlideInterval() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.Interval
+}
+
+// SetSlideInterval changes the time between Slides and saves it to
+// ConfigPath. The Slide on the panel then stays up for the new Interval,
+// counted from now.
+func (s *Slideshow) SetSlideInterval(d time.Duration) error {
+	if d < MinInterval || d > MaxInterval {
+		return fmt.Errorf("interval %s out of range (%s..%s)", d, MinInterval, MaxInterval)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Interval = d
+	if s.restartWait != nil && !s.Dashboard.On {
+		s.restartWait()
+	}
+	if s.ConfigPath == "" {
+		return nil
+	}
+	return SaveInterval(s.ConfigPath, d)
 }
 
 // SetClock changes how the Clock writes and saves that to ConfigPath. The
@@ -381,7 +415,7 @@ func (s *Slideshow) interval() time.Duration {
 	if d := s.DashboardSettings(); d.On {
 		return d.Interval
 	}
-	return s.Interval
+	return s.SlideInterval()
 }
 
 func (s *Slideshow) generation() uint64 {

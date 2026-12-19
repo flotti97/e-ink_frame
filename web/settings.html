@@ -1,5 +1,10 @@
 {{define "settings.html"}}{{template "top" .}}
   <div class="cards">
+    <form class="card interval" action="/interval" method="post">
+      <header><h2>Slideshow</h2><p class="hint">How long each photo stays up. Saving starts the time over for the photo on the Frame now.</p></header>
+      <label class="field"><span>Change the Slide every</span><span class="unit"><input type="number" name="interval" min="{{.MinMins}}" max="{{.MaxMins}}" value="{{.SlideMins}}" required> min</span></label>
+      <footer><button type="submit">Save</button></footer>
+    </form>
     <form class="card clock" action="/clock" method="post">
       <header><h2>Ghost clock</h2><p class="hint">Writes the time onto the photo by hand.</p></header>
       <label class="field"><span>Show the clock</span><input class="switch" type="checkbox" role="switch" name="on" value="true"{{if .Clock.On}} checked{{end}}></label>

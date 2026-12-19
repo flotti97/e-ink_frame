@@ -187,6 +187,12 @@ func SaveClock(path string, c ClockSettings) error {
 	return save(path, map[string]any{"clock": c.On, "clock_step": c.Step, "clock_style": c.Style})
 }
 
+// SaveInterval sets the time between Slides in the config file at path,
+// keeping its other settings. A missing file is created.
+func SaveInterval(path string, d time.Duration) error {
+	return save(path, map[string]any{"interval": d.String()})
+}
+
 // SaveTag sets the tag settings in the config file at path, keeping its
 // other settings. A missing file is created.
 func SaveTag(path string, t tag.Settings) error {

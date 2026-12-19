@@ -1,7 +1,7 @@
 // Package web serves the upload page: a gallery of the stored Images with an
 // upload form, and on each Image a "show now" and a delete button, the Slide
-// on the panel highlighted. The Clock's, Dashboard's and Tags' settings have
-// a page of their own.
+// on the panel highlighted. The time between Slides and the Clock's,
+// Dashboard's and Tags' settings have a page of their own.
 package web
 
 import (
@@ -58,6 +58,8 @@ var page = template.Must(template.New("page").Funcs(template.FuncMap{
 type Slideshow interface {
 	ShowNow(id string) error
 	Current() string
+	SlideInterval() time.Duration
+	SetSlideInterval(d time.Duration) error
 	ClockSettings() slideshow.ClockSettings
 	SetClock(c slideshow.ClockSettings) error
 	Retag(id string) error
@@ -87,6 +89,7 @@ func New(lib *library.Library, show Slideshow, locate Locate) http.Handler {
 	mux.HandleFunc("POST /upload", s.upload)
 	mux.HandleFunc("POST /delete/{id}", s.delete)
 	mux.HandleFunc("POST /show/{id}", s.showNow)
+	mux.HandleFunc("POST /interval", s.setInterval)
 	mux.HandleFunc("POST /clock", s.setClock)
 	mux.HandleFunc("POST /location/{id}", s.setLocation)
 	mux.HandleFunc("POST /tags", s.setTags)
@@ -218,6 +221,21 @@ func (s *server) showNow(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	}
+}
+
+func (s *server) setInterval(w http.ResponseWriter, r *http.Request) {
+	mins, err := strconv.Atoi(r.FormValue("interval"))
+	d := time.Duration(mins) * time.Minute
+	if err != nil || d < slideshow.MinInterval || d > slideshow.MaxInterval {
+		s.renderSettings(w, http.StatusBadRequest, []string{fmt.Sprintf("The time between Slides must be a whole number of minutes from %d to %d.",
+			int(slideshow.MinInterval/time.Minute), int(slideshow.MaxInterval/time.Minute))})
+		return
+	}
+	if err := s.show.SetSlideInterval(d); err != nil {
+		s.renderSettings(w, http.StatusInternalServerError, []string{"Saving the time between Slides failed: " + err.Error()})
+		return
+	}
+	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
 func (s *server) setClock(w http.ResponseWriter, r *http.Request) {
@@ -432,23 +450,26 @@ func (s *server) write(w http.ResponseWriter, name, title string, status int, pr
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := page.ExecuteTemplate(w, name, struct {
-		Title    string
-		Problems []string
-		Entries  []library.Entry
-		Current  string
-		Clock    slideshow.ClockSettings
-		MinStep  int
-		MaxStep  int
-		MaxLoc   int
-		Tag      tag.Settings
-		Fonts    []tag.Font
-		Pos      []string
-		MinSize  int
-		MaxSize  int
-		Tagging  bool
-		Dash     dashboard.Settings
-		DashMins int
-	}{title, problems, entries, s.show.Current(), s.show.ClockSettings(), slideshow.MinClockStep, slideshow.MaxClockStep, maxLocation,
+		Title     string
+		Problems  []string
+		SlideMins int
+		MinMins   int
+		MaxMins   int
+		Entries   []library.Entry
+		Current   string
+		Clock     slideshow.ClockSettings
+		MinStep   int
+		MaxStep   int
+		MaxLoc    int
+		Tag       tag.Settings
+		Fonts     []tag.Font
+		Pos       []string
+		MinSize   int
+		MaxSize   int
+		Tagging   bool
+		Dash      dashboard.Settings
+		DashMins  int
+	}{title, problems, int(s.show.SlideInterval() / time.Minute), int(slideshow.MinInterval / time.Minute), int(slideshow.MaxInterval / time.Minute), entries, s.show.Current(), s.show.ClockSettings(), slideshow.MinClockStep, slideshow.MaxClockStep, maxLocation,
 		s.show.TagSettings(), tag.Fonts, tag.Positions, tag.MinSize, tag.MaxSize, s.tagging.Load(),
 		s.show.DashboardSettings(), int(s.show.DashboardSettings().Interval / time.Minute)}); err != nil {
 		log.Printf("web: rendering page: %v", err)

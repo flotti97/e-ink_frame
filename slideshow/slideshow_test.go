@@ -545,3 +545,46 @@ func TestSetClockRejectsBadSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestSetSlideIntervalWaitsTheNewIntervalFromNowAndSavesIt(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	config := filepath.Join(t.TempDir(), "frame.json")
+	var show *Slideshow
+	var waited []time.Duration
+	show, panel := newShow(t, 3, func(wctx context.Context, d time.Duration) error {
+		waited = append(waited, d)
+		if len(waited) == 1 {
+			if err := show.SetSlideInterval(10 * time.Minute); err != nil {
+				t.Error(err)
+			}
+			<-wctx.Done()
+			return wctx.Err()
+		}
+		cancel()
+		return ctx.Err()
+	})
+	show.ConfigPath = config
+	show.Run(ctx)
+
+	if !slices.Equal(waited, []time.Duration{time.Minute, 10 * time.Minute}) {
+		t.Errorf("waited %v, want 1m, then 10m", waited)
+	}
+	if len(panel.shown) != 1 {
+		t.Errorf("panel showed %d Slides, want the first only: the change doesn't skip a Slide", len(panel.shown))
+	}
+	if show.SlideInterval() != 10*time.Minute {
+		t.Errorf("SlideInterval() = %s", show.SlideInterval())
+	}
+	if c, err := LoadConfig(config); err != nil || c.Interval != 10*time.Minute {
+		t.Errorf("saved interval %s (%v), want 10m", c.Interval, err)
+	}
+}
+
+func TestSetSlideIntervalRejectsOutOfRange(t *testing.T) {
+	show, _ := newShow(t, 1, nil)
+	for _, d := range []time.Duration{0, 30 * time.Second, 25 * time.Hour} {
+		if err := show.SetSlideInterval(d); err == nil {
+			t.Errorf("%s accepted", d)
+		}
+	}
+}

@@ -36,6 +36,17 @@ type fakeSlideshow struct {
 	tag      tag.Settings
 	retagged chan string
 	dash     dashboard.Settings
+	interval time.Duration
+}
+
+func (f *fakeSlideshow) SlideInterval() time.Duration { return f.interval }
+
+func (f *fakeSlideshow) SetSlideInterval(d time.Duration) error {
+	if d < slideshow.MinInterval || d > slideshow.MaxInterval {
+		return errors.New("out of range")
+	}
+	f.interval = d
+	return nil
 }
 
 func (f *fakeSlideshow) DashboardSettings() dashboard.Settings { return f.dash }
@@ -340,6 +351,28 @@ func TestSettingsHaveTheirOwnPage(t *testing.T) {
 	rec := get(h, "/settings")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `href="/"`) || strings.Contains(rec.Body.String(), `action="/upload"`) {
 		t.Errorf("settings page answered %d, or lacks the way back, or holds the upload form", rec.Code)
+	}
+}
+
+func TestSlideIntervalIsShownAndSaved(t *testing.T) {
+	_, show, h := newServerWithSlideshow(t)
+	show.interval = 45 * time.Minute
+	if page := get(h, "/settings").Body.String(); !strings.Contains(page, `action="/interval"`) || !strings.Contains(page, `name="interval" min="1" max="1440" value="45"`) {
+		t.Error("settings page does not show the interval")
+	}
+	if rec := postForm(h, "/interval", "interval=20"); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/settings" {
+		t.Fatalf("saving answered %d → %q", rec.Code, rec.Header().Get("Location"))
+	}
+	if show.interval != 20*time.Minute {
+		t.Errorf("interval = %s, want 20m", show.interval)
+	}
+	for _, form := range []string{"interval=x", "interval=0", "interval=2000"} {
+		if rec := postForm(h, "/interval", form); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `action="/interval"`) {
+			t.Errorf("%s answered %d", form, rec.Code)
+		}
+	}
+	if show.interval != 20*time.Minute {
+		t.Errorf("bad interval reached the Slideshow: %s", show.interval)
 	}
 }
 

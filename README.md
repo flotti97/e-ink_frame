@@ -17,7 +17,7 @@ A picture frame that slowly rotates through your photos on a 10.3" e-paper panel
 3. The **Slideshow** shows one **Slide** at a time, every 45 minutes by default. The order is shuffled, and every **Slide** is shown once before any repeats.
 4. Each change is a full **Refresh** of the panel. The panel sleeps between Refreshes, and the last **Slide** stays visible if Wi-Fi or the service fails.
 
-The upload page is a gallery of Images with delete buttons, a "show now" button on each, and the current **Slide** highlighted. The Clock, Dashboard and Tag settings are on a page of their own, `/settings`.
+The upload page is a gallery of Images with delete buttons, a "show now" button on each, and the current **Slide** highlighted. The time between Slides and the Clock, Dashboard and Tag settings are on a page of their own, `/settings`; changes there are saved to `frame.json`.
 
 The terms **Frame**, **Image**, **Slide**, **Slideshow** and **Refresh** are defined in [CONTEXT.md](CONTEXT.md).
 
