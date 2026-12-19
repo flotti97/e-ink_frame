@@ -17,7 +17,7 @@ A picture frame that slowly rotates through your photos on a 10.3" e-paper panel
 3. The **Slideshow** shows one **Slide** at a time, every 45 minutes by default. The order is shuffled, and every **Slide** is shown once before any repeats.
 4. Each change is a full **Refresh** of the panel. The panel sleeps between Refreshes, and the last **Slide** stays visible if Wi-Fi or the service fails.
 
-The upload page is a gallery of Images with delete buttons, a "show now" button on each, and the current **Slide** highlighted.
+The upload page is a gallery of Images with delete buttons, a "show now" button on each, and the current **Slide** highlighted. The Clock, Dashboard and Tag settings are on a page of their own, `/settings`.
 
 The terms **Frame**, **Image**, **Slide**, **Slideshow** and **Refresh** are defined in [CONTEXT.md](CONTEXT.md).
 
@@ -27,7 +27,7 @@ The Frame can show a Home Assistant **Dashboard** instead of the Slideshow. It d
 
 1. Install the [Puppet](https://github.com/balloob/home-assistant-addons/tree/main/puppet) add-on (or lovelace-kindle-screensaver) and give it a long-lived access token.
 2. A high-contrast dashboard looks best on e-paper. Its picture URL is then something like `http://homeassistant.local:10000/lovelace/0?viewport=1872x1404`.
-3. On the upload page, enter that URL under **Home Assistant** and switch it on. The Frame fetches it every few minutes (5 by default) and changes only what changed; every 12th fetch is a full, flashing Refresh to clear ghosting. The Clock is off while the Dashboard is shown.
+3. On the settings page, enter that URL under **Home Assistant** and switch it on. The Frame fetches it every few minutes (5 by default) and changes only what changed; every 12th fetch is a full, flashing Refresh to clear ghosting. The Clock is off while the Dashboard is shown.
 
 Automations can switch it with `POST /dashboard/on` and `POST /dashboard/off`, for example:
 
@@ -78,10 +78,10 @@ rest_command:
   Settings come from `frame.json` (pass another file with `-config`). Every field is optional:
 
   ```json
-  {"interval": "45m", "library": "data", "state": "data/shuffle.json", "listen": ":8080", "vcom": -1.58}
+  {"interval": "45m", "library": "data", "state": "data/shuffle.json", "listen": ":8080", "vcom": -1.58, "flip": true}
   ```
 
-  `vcom` is the value printed on the panel's flex cable. There's no default, because a wrong value can damage the panel.
+  `vcom` is the value printed on the panel's flex cable. There's no default, because a wrong value can damage the panel. `flip` turns every picture 180°, for a Frame hung the other way up.
 
   The shuffle is saved in `state` after every Slide, so a restart carries on with the same round.
 - Put one Slide (a Slide PNG, such as one from `data/slides`) or a test card on the real panel, on the Pi. Pass the VCOM from the panel's flex cable:
@@ -91,6 +91,8 @@ rest_command:
   scp panel pi@<pi-address>:
   ssh pi@<pi-address> ./panel -vcom -1.58 -test-card
   ```
+
+  Add `-flip` to see it turned 180°, as the Frame shows it with `"flip": true`.
 
   The test card has 16 gray bars running from black on the left to white, above thin lines and a diagonal that show whether the pixel order is right.
 - Run the tests with `go test ./...`.

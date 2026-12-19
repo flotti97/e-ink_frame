@@ -1,0 +1,24 @@
+{{define "top"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · E-Ink Frame</title>
+<link rel="stylesheet" href="/static/page.css">
+</head>
+<body style="--tag-font: tag-{{.Tag.Font}}">
+<main>
+  <header class="top">
+    <div>
+      <h1>E-Ink Frame</h1>
+      <p>Photos that change slowly, without a backlight.</p>
+    </div>
+    <nav>
+      <a href="/"{{if eq .Title "Slideshow"}} aria-current="page"{{end}}>Slideshow</a>
+      <a href="/settings"{{if eq .Title "Settings"}} aria-current="page"{{end}}>Settings</a>
+    </nav>
+  </header>
+  {{with .Problems}}
+  <div class="problems" role="alert"><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></div>
+  {{end}}
+{{end}}

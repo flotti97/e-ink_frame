@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"slices"
 	"time"
 )
 
@@ -74,6 +75,8 @@ const (
 // Panel is an IT8951 with its panel attached.
 type Panel struct {
 	Width, Height int
+	// Flip turns every picture 180°, for a Frame hung the other way up.
+	Flip bool
 
 	bus     Bus
 	bufAddr uint32
@@ -165,7 +168,7 @@ func (p *Panel) Load(s *image.Gray, r image.Rectangle) error {
 	if err := p.command(cmdLoadImgArea, littleEndian<<8|bpp4<<4, x, y, w, h); err != nil {
 		return err
 	}
-	if err := p.writePixels(pack(s.SubImage(r).(*image.Gray))); err != nil {
+	if err := p.writePixels(pack(s.SubImage(r).(*image.Gray), p.Flip)); err != nil {
 		return fmt.Errorf("write pixels: %w", err)
 	}
 	return p.command(cmdLoadImgEnd)
@@ -184,20 +187,35 @@ func (p *Panel) Display(r image.Rectangle, m Mode) error {
 	return p.waitRefresh()
 }
 
-// area converts r to controller coordinates, where rows run bottom-up.
+// area converts r to controller coordinates, where rows run bottom-up; with
+// Flip, rows run top-down and columns right to left.
 func (p *Panel) area(r image.Rectangle) (x, y, w, h uint16) {
+	if p.Flip {
+		return uint16(p.Width - r.Max.X), uint16(r.Min.Y), uint16(r.Dx()), uint16(r.Dy())
+	}
 	return uint16(r.Min.X), uint16(p.Height - r.Max.Y), uint16(r.Dx()), uint16(r.Dy())
 }
 
 // pack turns s into 4-bit pixels, 0 black to 15 white, laid out the way the
 // vendor demo sends them: four pixels to a little-endian word, sent high
 // byte first. Rows go bottom-up: the panel scans upside down compared with
-// the frame, and the controller can rotate but not flip.
-func pack(s *image.Gray) []byte {
+// the frame, and the controller can rotate but not flip. Turned 180° (flip),
+// the rows go top-down instead and each row right to left.
+func pack(s *image.Gray, flip bool) []byte {
 	b := s.Bounds()
 	out := make([]byte, 0, b.Dx()*b.Dy()/2)
-	for y := b.Max.Y - 1; y >= b.Min.Y; y-- {
-		row := s.Pix[s.PixOffset(b.Min.X, y):]
+	rev := make([]uint8, b.Dx())
+	for i := range b.Dy() {
+		y := b.Max.Y - 1 - i
+		if flip {
+			y = b.Min.Y + i
+		}
+		row := s.Pix[s.PixOffset(b.Min.X, y):][:b.Dx()]
+		if flip {
+			copy(rev, row)
+			slices.Reverse(rev)
+			row = rev
+		}
 		for x := 0; x+3 < b.Dx(); x += 4 {
 			out = append(out,
 				row[x+2]&0xF0|row[x+3]>>4,

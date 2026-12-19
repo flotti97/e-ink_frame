@@ -1,0 +1,58 @@
+{{define "settings.html"}}{{template "top" .}}
+  <div class="cards">
+    <form class="card clock" action="/clock" method="post">
+      <header><h2>Ghost clock</h2><p class="hint">Writes the time onto the photo by hand.</p></header>
+      <label class="field"><span>Show the clock</span><input class="switch" type="checkbox" role="switch" name="on" value="true"{{if .Clock.On}} checked{{end}}></label>
+      <label class="field"><span>Pen step</span><span class="unit"><input type="number" name="step" min="{{.MinStep}}" max="{{.MaxStep}}" value="{{.Clock.Step}}" required> px</span></label>
+      <label class="field"><span>Style</span>
+        <select name="style">
+          <option value="ink"{{if eq .Clock.Style "ink"}} selected{{end}}>Ink on the photo</option>
+          <option value="chalk"{{if eq .Clock.Style "chalk"}} selected{{end}}>Chalk on a black band</option>
+        </select>
+      </label>
+      <footer><button type="submit">Save</button></footer>
+    </form>
+    <form class="card dashboard" action="/dashboard" method="post">
+      <header><h2>Home Assistant</h2><p class="hint">Shows a dashboard picture instead of the Slideshow, e.g. from the Puppet add-on.</p></header>
+      <label class="field"><span>Show the dashboard</span><input class="switch" type="checkbox" role="switch" name="on" value="true"{{if .Dash.On}} checked{{end}}></label>
+      <label class="field"><span>Picture URL</span><input type="url" name="url" value="{{.Dash.URL}}" placeholder="http://homeassistant.local:10000/lovelace/0?viewport=1872x1404"></label>
+      <label class="field"><span>Refresh every</span><span class="unit"><input type="number" name="interval" min="1" max="1440" value="{{.DashMins}}" required> min</span></label>
+      <footer><button type="submit">Save</button></footer>
+    </form>
+    <form class="card tags" action="/tags" method="post">
+      <header><h2>Location tags</h2><p class="hint">Writes where a photo was taken onto its Slide.</p></header>
+      <label class="field"><span>Show tags</span><input class="switch" type="checkbox" role="switch" name="on" value="true"{{if .Tag.On}} checked{{end}}></label>
+      <label class="field"><span>Tag new photos from GPS</span><input class="switch" type="checkbox" role="switch" name="auto" value="true"{{if .Tag.Auto}} checked{{end}}></label>
+      <label class="field"><span>Position</span>
+        <select name="position">
+          {{range .Pos}}<option value="{{.}}"{{if eq . $.Tag.Position}} selected{{end}}>{{label .}}</option>{{end}}
+        </select>
+      </label>
+      <label class="field"><span>Font</span>
+        <select name="font">
+          {{range .Fonts}}<option value="{{.Key}}"{{if eq .Key $.Tag.Font}} selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
+      </label>
+      <label class="field"><span>Size</span><span class="unit"><input type="number" name="size" min="{{.MinSize}}" max="{{.MaxSize}}" value="{{.Tag.Size}}" required> px</span></label>
+      <p class="tag-preview" aria-hidden="true">Hallstatt, Austria</p>
+      <footer>
+        <button class="outline" type="submit" formaction="/tags/auto"{{if .Tagging}} disabled{{end}} title="Looks up the place for every untagged photo with a GPS position">{{if .Tagging}}Tagging…{{else}}Tag photos from GPS{{end}}</button>
+        <button type="submit">Save</button>
+      </footer>
+    </form>
+  </div>
+</main>
+<script>
+// Preview the chosen tag font and size.
+const tags = document.querySelector("form.tags");
+const preview = tags.querySelector(".tag-preview");
+function showTagFont() {
+  preview.style.fontFamily = `tag-${tags.elements.font.value}`;
+  preview.style.fontSize = `${Math.min(tags.elements.size.value, 120) / 2}px`;
+}
+tags.addEventListener("input", showTagFont);
+showTagFont();
+</script>
+</body>
+</html>
+{{end}}

@@ -15,7 +15,7 @@ import (
 
 // Config holds the Frame's settings, read from a JSON file such as
 //
-//	{"interval": "45m", "library": "data", "state": "data/shuffle.json", "listen": ":8080", "vcom": -1.58,
+//	{"interval": "45m", "library": "data", "state": "data/shuffle.json", "listen": ":8080", "vcom": -1.58, "flip": false,
 //	 "clock": true, "clock_step": 20, "clock_style": "ink",
 //	 "tag": true, "tag_auto": true, "tag_position": "top-left", "tag_font": "caveat", "tag_size": 64,
 //	 "dashboard": false, "dashboard_url": "http://homeassistant.local:10000/lovelace/0?viewport=1872x1404", "dashboard_interval": "5m"}
@@ -25,6 +25,7 @@ type Config struct {
 	State     string             // where the Shuffle is saved
 	Listen    string             // address of the upload page
 	VCOM      float64            // panel VCOM in volts, from its flex cable; 0 means unset
+	Flip      bool               // turn every picture 180°, for a Frame hung the other way up
 	Clock     ClockSettings      // how the time is written on every Slide
 	Tag       tag.Settings       // how locations are written on Slides
 	Dashboard dashboard.Settings // a Home Assistant dashboard shown instead of Slides
@@ -88,6 +89,7 @@ func LoadConfig(path string) (Config, error) {
 		State    *string  `json:"state"`
 		Listen   *string  `json:"listen"`
 		VCOM     *float64 `json:"vcom"`
+		Flip     *bool    `json:"flip"`
 		Clock    *bool    `json:"clock"`
 		Step     *int     `json:"clock_step"`
 		Style    *string  `json:"clock_style"`
@@ -126,6 +128,9 @@ func LoadConfig(path string) (Config, error) {
 	}
 	if raw.VCOM != nil {
 		c.VCOM = *raw.VCOM
+	}
+	if raw.Flip != nil {
+		c.Flip = *raw.Flip
 	}
 	if raw.Clock != nil {
 		c.Clock.On = *raw.Clock

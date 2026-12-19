@@ -1,6 +1,7 @@
 // Package web serves the upload page: a gallery of the stored Images with an
-// upload form, the Clock's and Dashboard's settings, and on each Image a "show now" and a
-// delete button. The Slide on the panel is highlighted.
+// upload form, and on each Image a "show now" and a delete button, the Slide
+// on the panel highlighted. The Clock's, Dashboard's and Tags' settings have
+// a page of their own.
 package web
 
 import (
@@ -19,14 +20,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/flotti97/e-ink_frame/dashboard"
 	"github.com/flotti97/e-ink_frame/geotag"
 	"github.com/flotti97/e-ink_frame/library"
-	"github.com/flotti97/e-ink_frame/slide"
 	"github.com/flotti97/e-ink_frame/slideshow"
 	"github.com/flotti97/e-ink_frame/tag"
 )
@@ -34,8 +33,10 @@ import (
 // maxUpload caps one upload request. Phone photos are a few MB each.
 const maxUpload = 200 << 20
 
-//go:embed page.html
-var pageHTML string
+// pages holds the gallery and settings pages, which share layout.html.
+//
+//go:embed *.html
+var pages embed.FS
 
 // static holds the page's script for rendering Slides in the browser, and the
 // WASM build of the slide package it runs, which go generate puts there.
@@ -51,7 +52,7 @@ var page = template.Must(template.New("page").Funcs(template.FuncMap{
 		pos = strings.ReplaceAll(pos, "-", " ")
 		return strings.ToUpper(pos[:1]) + pos[1:]
 	},
-}).Parse(pageHTML))
+}).ParseFS(pages, "*.html"))
 
 // Slideshow is the running Slideshow the page controls.
 type Slideshow interface {
@@ -74,8 +75,6 @@ type server struct {
 	show    Slideshow
 	locate  Locate
 	tagging atomic.Bool // a run of tagAll is going
-	// brightening holds the IDs whose Slide is being rendered again.
-	brightening sync.Map
 }
 
 // New returns the handler for the upload page. Images are tagged with the
@@ -84,12 +83,12 @@ func New(lib *library.Library, show Slideshow, locate Locate) http.Handler {
 	s := &server{lib: lib, show: show, locate: locate}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.gallery)
+	mux.HandleFunc("GET /settings", s.settings)
 	mux.HandleFunc("POST /upload", s.upload)
 	mux.HandleFunc("POST /delete/{id}", s.delete)
 	mux.HandleFunc("POST /show/{id}", s.showNow)
 	mux.HandleFunc("POST /clock", s.setClock)
 	mux.HandleFunc("POST /location/{id}", s.setLocation)
-	mux.HandleFunc("POST /brightness/{id}", s.setBrightness)
 	mux.HandleFunc("POST /tags", s.setTags)
 	mux.HandleFunc("POST /dashboard", s.setDashboard)
 	mux.HandleFunc("POST /dashboard/{state}", s.switchDashboard)
@@ -104,6 +103,10 @@ func New(lib *library.Library, show Slideshow, locate Locate) http.Handler {
 
 func (s *server) gallery(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, nil)
+}
+
+func (s *server) settings(w http.ResponseWriter, r *http.Request) {
+	s.renderSettings(w, http.StatusOK, nil)
 }
 
 // upload adds the posted Images. The page's script posts one file at a time
@@ -220,19 +223,19 @@ func (s *server) showNow(w http.ResponseWriter, r *http.Request) {
 func (s *server) setClock(w http.ResponseWriter, r *http.Request) {
 	step, err := strconv.Atoi(r.FormValue("step"))
 	if err != nil {
-		s.render(w, http.StatusBadRequest, []string{"Step size must be a whole number of pixels."})
+		s.renderSettings(w, http.StatusBadRequest, []string{"Step size must be a whole number of pixels."})
 		return
 	}
 	c := slideshow.ClockSettings{On: r.FormValue("on") == "true", Step: step, Style: r.FormValue("style")}
 	if err := c.Validate(); err != nil {
-		s.render(w, http.StatusBadRequest, []string{"Clock settings not saved: " + err.Error()})
+		s.renderSettings(w, http.StatusBadRequest, []string{"Clock settings not saved: " + err.Error()})
 		return
 	}
 	if err := s.show.SetClock(c); err != nil {
-		s.render(w, http.StatusInternalServerError, []string{"Saving the clock settings failed: " + err.Error()})
+		s.renderSettings(w, http.StatusInternalServerError, []string{"Saving the clock settings failed: " + err.Error()})
 		return
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
 // maxLocation caps a location's length in characters, so it fits on the Slide.
@@ -258,29 +261,6 @@ func (s *server) setLocation(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
-// setBrightness renders the Image's Slide again with a new Brightness, in
-// the background as it takes the Frame a while, and shows it if it is on
-// the panel.
-func (s *server) setBrightness(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	b, err := strconv.Atoi(r.FormValue("brightness"))
-	if err != nil || b < slide.MinBrightness || b > slide.MaxBrightness {
-		s.render(w, http.StatusBadRequest, []string{fmt.Sprintf("Brightness must be a whole number from %d to %d.", slide.MinBrightness, slide.MaxBrightness)})
-		return
-	}
-	if _, busy := s.brightening.LoadOrStore(id, true); !busy {
-		go func() {
-			defer s.brightening.Delete(id)
-			if err := s.lib.SetBrightness(id, b); err != nil {
-				log.Printf("web: brightness of %s: %v", id, err)
-				return
-			}
-			s.retag(id)
-		}()
-	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
-}
-
 // retag shows the Slide with this ID again if it is on the panel. It waits
 // for a Refresh, so it runs in the background.
 func (s *server) retag(id string) {
@@ -292,7 +272,7 @@ func (s *server) retag(id string) {
 func (s *server) setDashboard(w http.ResponseWriter, r *http.Request) {
 	mins, err := strconv.Atoi(r.FormValue("interval"))
 	if err != nil {
-		s.render(w, http.StatusBadRequest, []string{"Dashboard interval must be a whole number of minutes."})
+		s.renderSettings(w, http.StatusBadRequest, []string{"Dashboard interval must be a whole number of minutes."})
 		return
 	}
 	d := dashboard.Settings{
@@ -300,14 +280,14 @@ func (s *server) setDashboard(w http.ResponseWriter, r *http.Request) {
 		Interval: time.Duration(mins) * time.Minute,
 	}
 	if err := d.Validate(); err != nil {
-		s.render(w, http.StatusBadRequest, []string{"Dashboard settings not saved: " + err.Error()})
+		s.renderSettings(w, http.StatusBadRequest, []string{"Dashboard settings not saved: " + err.Error()})
 		return
 	}
 	if err := s.show.SetDashboard(d); err != nil {
-		s.render(w, http.StatusInternalServerError, []string{"Saving the dashboard settings failed: " + err.Error()})
+		s.renderSettings(w, http.StatusInternalServerError, []string{"Saving the dashboard settings failed: " + err.Error()})
 		return
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
 // switchDashboard turns the Dashboard "on" or "off", keeping its other
@@ -333,7 +313,7 @@ func (s *server) switchDashboard(w http.ResponseWriter, r *http.Request) {
 func (s *server) setTags(w http.ResponseWriter, r *http.Request) {
 	size, err := strconv.Atoi(r.FormValue("size"))
 	if err != nil {
-		s.render(w, http.StatusBadRequest, []string{"Tag size must be a whole number of pixels."})
+		s.renderSettings(w, http.StatusBadRequest, []string{"Tag size must be a whole number of pixels."})
 		return
 	}
 	t := tag.Settings{
@@ -341,17 +321,17 @@ func (s *server) setTags(w http.ResponseWriter, r *http.Request) {
 		Position: r.FormValue("position"), Font: r.FormValue("font"), Size: size,
 	}
 	if err := t.Validate(); err != nil {
-		s.render(w, http.StatusBadRequest, []string{"Tag settings not saved: " + err.Error()})
+		s.renderSettings(w, http.StatusBadRequest, []string{"Tag settings not saved: " + err.Error()})
 		return
 	}
 	if err := s.show.SetTag(t); err != nil {
-		s.render(w, http.StatusInternalServerError, []string{"Saving the tag settings failed: " + err.Error()})
+		s.renderSettings(w, http.StatusInternalServerError, []string{"Saving the tag settings failed: " + err.Error()})
 		return
 	}
 	if cur := s.show.Current(); cur != "" {
 		go s.retag(cur)
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
 // autoTagAll tags every untagged Image that has a GPS position, in the
@@ -359,7 +339,7 @@ func (s *server) setTags(w http.ResponseWriter, r *http.Request) {
 func (s *server) autoTagAll(w http.ResponseWriter, r *http.Request) {
 	entries, err := s.lib.List()
 	if err != nil {
-		s.render(w, http.StatusInternalServerError, []string{"Could not list Images: " + err.Error()})
+		s.renderSettings(w, http.StatusInternalServerError, []string{"Could not list Images: " + err.Error()})
 		return
 	}
 	if s.tagging.CompareAndSwap(false, true) {
@@ -372,7 +352,7 @@ func (s *server) autoTagAll(w http.ResponseWriter, r *http.Request) {
 			}
 		}()
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
 // autoTag sets the location of e to the place its GPS position names, if it
@@ -431,46 +411,46 @@ func (s *server) slide(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, s.lib.SlidePath(id))
 }
 
-// busy returns the IDs whose Slide is being rendered again.
-func (s *server) busy() map[string]bool {
-	m := map[string]bool{}
-	s.brightening.Range(func(k, _ any) bool { m[k.(string)] = true; return true })
-	return m
-}
-
-// render writes the whole page, with any errors shown above the gallery, so
-// the page stays usable whatever went wrong.
+// render writes the whole gallery page, with any errors shown above the
+// gallery, so the page stays usable whatever went wrong.
 func (s *server) render(w http.ResponseWriter, status int, problems []string) {
 	entries, err := s.lib.List()
 	if err != nil {
 		problems = append(problems, "Could not list Images: "+err.Error())
 	}
 	slices.Reverse(entries) // newest first
+	s.write(w, "gallery.html", "Slideshow", status, problems, entries)
+}
+
+// renderSettings writes the whole settings page, with any errors shown above
+// the settings.
+func (s *server) renderSettings(w http.ResponseWriter, status int, problems []string) {
+	s.write(w, "settings.html", "Settings", status, problems, nil)
+}
+
+func (s *server) write(w http.ResponseWriter, name, title string, status int, problems []string, entries []library.Entry) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	if err := page.Execute(w, struct {
-		Problems  []string
-		Entries   []library.Entry
-		Current   string
-		Clock     slideshow.ClockSettings
-		MinStep   int
-		MaxStep   int
-		MaxLoc    int
-		Tag       tag.Settings
-		Fonts     []tag.Font
-		Pos       []string
-		MinSize   int
-		MaxSize   int
-		Tagging   bool
-		Dash      dashboard.Settings
-		DashMins  int
-		MinBright int
-		MaxBright int
-		Busy      map[string]bool
-	}{problems, entries, s.show.Current(), s.show.ClockSettings(), slideshow.MinClockStep, slideshow.MaxClockStep, maxLocation,
+	if err := page.ExecuteTemplate(w, name, struct {
+		Title    string
+		Problems []string
+		Entries  []library.Entry
+		Current  string
+		Clock    slideshow.ClockSettings
+		MinStep  int
+		MaxStep  int
+		MaxLoc   int
+		Tag      tag.Settings
+		Fonts    []tag.Font
+		Pos      []string
+		MinSize  int
+		MaxSize  int
+		Tagging  bool
+		Dash     dashboard.Settings
+		DashMins int
+	}{title, problems, entries, s.show.Current(), s.show.ClockSettings(), slideshow.MinClockStep, slideshow.MaxClockStep, maxLocation,
 		s.show.TagSettings(), tag.Fonts, tag.Positions, tag.MinSize, tag.MaxSize, s.tagging.Load(),
-		s.show.DashboardSettings(), int(s.show.DashboardSettings().Interval / time.Minute),
-		slide.MinBrightness, slide.MaxBrightness, s.busy()}); err != nil {
+		s.show.DashboardSettings(), int(s.show.DashboardSettings().Interval / time.Minute)}); err != nil {
 		log.Printf("web: rendering page: %v", err)
 	}
 }

@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
-	"image/jpeg"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
+	"image/jpeg"
 	"image/png"
 	"io"
 	"mime/multipart"
@@ -326,10 +326,27 @@ func TestGalleryHighlightsTheCurrentSlide(t *testing.T) {
 	}
 }
 
+func TestSettingsHaveTheirOwnPage(t *testing.T) {
+	_, h := newServer(t)
+	gallery := get(h, "/").Body.String()
+	if !strings.Contains(gallery, `href="/settings"`) {
+		t.Error("gallery does not link to the settings")
+	}
+	for _, form := range []string{`action="/clock"`, `action="/tags"`, `action="/dashboard"`} {
+		if strings.Contains(gallery, form) {
+			t.Errorf("gallery still holds %s", form)
+		}
+	}
+	rec := get(h, "/settings")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `href="/"`) || strings.Contains(rec.Body.String(), `action="/upload"`) {
+		t.Errorf("settings page answered %d, or lacks the way back, or holds the upload form", rec.Code)
+	}
+}
+
 func TestClockSettingsAreShownAndSaved(t *testing.T) {
 	_, show, h := newServerWithSlideshow(t)
 	show.clock = slideshow.ClockSettings{On: true, Step: 20, Style: "ink"}
-	page := get(h, "/").Body.String()
+	page := get(h, "/settings").Body.String()
 	for _, want := range []string{`action="/clock"`, `value="true" checked`, `name="step"`, `value="20"`, `value="ink" selected`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %s", want)
@@ -337,13 +354,13 @@ func TestClockSettingsAreShownAndSaved(t *testing.T) {
 	}
 	// An unchecked box sends nothing.
 	show.tag.On = false // its switch is on the page too
-	if rec := postForm(h, "/clock", "step=40&style=chalk"); rec.Code != http.StatusSeeOther {
-		t.Fatalf("saving answered %d", rec.Code)
+	if rec := postForm(h, "/clock", "step=40&style=chalk"); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/settings" {
+		t.Fatalf("saving answered %d → %q, want a redirect to the settings", rec.Code, rec.Header().Get("Location"))
 	}
 	if want := (slideshow.ClockSettings{Step: 40, Style: "chalk"}); show.clock != want {
 		t.Errorf("clock = %+v, want %+v", show.clock, want)
 	}
-	page = get(h, "/").Body.String()
+	page = get(h, "/settings").Body.String()
 	if strings.Contains(page, "checked") || !strings.Contains(page, `value="chalk" selected`) {
 		t.Error("page does not show the saved settings")
 	}
@@ -352,7 +369,7 @@ func TestClockSettingsAreShownAndSaved(t *testing.T) {
 func TestBadClockSettingsKeepThePage(t *testing.T) {
 	_, show, h := newServerWithSlideshow(t)
 	for _, form := range []string{"on=true&step=x&style=ink", "on=true&step=1&style=ink", "on=true&step=20&style=crayon"} {
-		if rec := postForm(h, "/clock", form); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `action="/upload"`) {
+		if rec := postForm(h, "/clock", form); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `action="/clock"`) {
 			t.Errorf("%s answered %d", form, rec.Code)
 		}
 	}
@@ -448,7 +465,7 @@ func TestUploadUsesTheBrowsersSlideOrRendersItsOwn(t *testing.T) {
 
 func TestTagSettingsAreShownAndSaved(t *testing.T) {
 	_, show, h := newServerWithSlideshow(t)
-	body := get(h, "/").Body.String()
+	body := get(h, "/settings").Body.String()
 	for _, want := range []string{`action="/tags"`, `value="cormorant" selected`, `value="top-left" selected`, `name="size"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page is missing %s", want)
@@ -530,7 +547,7 @@ func TestDashboardSettingsAreShownAndSaved(t *testing.T) {
 	if show.dash != want {
 		t.Errorf("dashboard = %+v, want %+v", show.dash, want)
 	}
-	page := get(h, "/").Body.String()
+	page := get(h, "/settings").Body.String()
 	for _, w := range []string{`action="/dashboard"`, `value="http://ha.local:10000/lovelace/0"`, `name="interval" min="1" max="1440" value="10"`} {
 		if !strings.Contains(page, w) {
 			t.Errorf("page lacks %s", w)

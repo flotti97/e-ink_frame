@@ -102,7 +102,7 @@ func TestPackPutsFourPixelsPerWordInControllerOrder(t *testing.T) {
 	}
 	// Pixels p0..p3 = 0,5,A,F go out as bytes (p2<<4|p3), (p0<<4|p1):
 	// the vendor demo's little-endian word, sent high byte first.
-	got := pack(img)
+	got := pack(img, false)
 	if want := []byte{0xAF, 0x05}; !bytes.Equal(got, want) {
 		t.Errorf("pack = % X, want % X", got, want)
 	}
@@ -111,7 +111,16 @@ func TestPackPutsFourPixelsPerWordInControllerOrder(t *testing.T) {
 func TestPackSendsRowsBottomUp(t *testing.T) {
 	img := image.NewGray(image.Rect(0, 0, 4, 2))
 	copy(img.Pix[4:], []uint8{0xFF, 0xFF, 0xFF, 0xFF}) // bottom row white
-	if got, want := pack(img), []byte{0xFF, 0xFF, 0, 0}; !bytes.Equal(got, want) {
+	if got, want := pack(img, false), []byte{0xFF, 0xFF, 0, 0}; !bytes.Equal(got, want) {
+		t.Errorf("pack = % X, want % X", got, want)
+	}
+}
+
+func TestFlippedPackSendsRowsTopDownAndRightToLeft(t *testing.T) {
+	img := image.NewGray(image.Rect(0, 0, 4, 2))
+	copy(img.Pix, []uint8{0x00, 0x55, 0xAA, 0xFF}) // top row
+	// Turned 180°, the top row goes out first, its pixels reversed: F,A,5,0.
+	if got, want := pack(img, true), []byte{0x50, 0xFA, 0, 0}; !bytes.Equal(got, want) {
 		t.Errorf("pack = % X, want % X", got, want)
 	}
 }
@@ -225,4 +234,31 @@ func TestLoadRejectsUnalignedArea(t *testing.T) {
 			t.Errorf("area %v accepted", r)
 		}
 	}
+}
+
+func TestFlippedPanelAddressesTheAreaTurned180(t *testing.T) {
+	bus := &fakeBus{maxLen: 4096}
+	p, err := Open(bus, -1.58)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Flip = true
+	s := image.NewGray(image.Rect(0, 0, p.Width, p.Height))
+	r := image.Rect(8, 100, 72, 164)
+	bus.txs = nil
+	if err := p.Load(s, r); err != nil {
+		t.Fatal(err)
+	}
+	// Turned 180° on top of the bottom-up scan, rows keep their order and
+	// columns count from the right.
+	area := words(preWrite, 1872-72, preWrite, 100, preWrite, 64, preWrite, 64)
+	for i, tx := range bus.txs {
+		if bytes.Equal(tx, words(preCommand, cmdLoadImgArea)) {
+			if got := slices.Concat(bus.txs[i+2 : i+6]...); !bytes.Equal(got, area) {
+				t.Errorf("area args = % X, want % X", got, area)
+			}
+			return
+		}
+	}
+	t.Error("no load area command sent")
 }

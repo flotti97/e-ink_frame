@@ -61,6 +61,19 @@ func TestConfigRejectsBadValues(t *testing.T) {
 	}
 }
 
+func TestConfigReadsFlip(t *testing.T) {
+	c, err := LoadConfig(writeConfig(t, `{"flip": true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Flip {
+		t.Error("flip not read")
+	}
+	if DefaultConfig.Flip {
+		t.Error("flipped by default")
+	}
+}
+
 func TestConfigReadsVCOM(t *testing.T) {
 	c, err := LoadConfig(writeConfig(t, `{"vcom": -1.58}`))
 	if err != nil {

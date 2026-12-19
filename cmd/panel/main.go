@@ -3,6 +3,7 @@
 //
 //	panel -vcom -1.58 <slide.png>
 //	panel -vcom -1.58 -test-card
+//	panel -vcom -1.58 -flip -test-card
 package main
 
 import (
@@ -20,6 +21,7 @@ func main() {
 	vcom := flag.Float64("vcom", 0, "VCOM in volts, as printed on the flex cable (required)")
 	dev := flag.String("dev", "/dev/spidev0.0", "spidev device")
 	card := flag.Bool("test-card", false, "show a test card instead of a Slide")
+	flip := flag.Bool("flip", false, "turn the picture 180°, as the frame's \"flip\" setting does")
 	flag.Parse()
 	wantArgs := 1
 	if *card {
@@ -29,13 +31,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: panel -vcom <volts> <slide.png> | -test-card")
 		os.Exit(2)
 	}
-	if err := run(*dev, *vcom, *card, flag.Arg(0)); err != nil {
+	if err := run(*dev, *vcom, *flip, *card, flag.Arg(0)); err != nil {
 		fmt.Fprintln(os.Stderr, "panel:", err)
 		os.Exit(1)
 	}
 }
 
-func run(dev string, vcom float64, card bool, path string) error {
+func run(dev string, vcom float64, flip, card bool, path string) error {
 	var s *image.Gray
 	if card {
 		s = testCard()
@@ -54,6 +56,7 @@ func run(dev string, vcom float64, card bool, path string) error {
 	if err != nil {
 		return err
 	}
+	p.Flip = flip
 	fmt.Printf("panel %dx%d\n", p.Width, p.Height)
 	return p.Show(s)
 }

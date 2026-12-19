@@ -67,6 +67,7 @@ func run(configPath, fakePanel string, logger *log.Logger) error {
 		if err != nil {
 			return fmt.Errorf("panel: %w", err)
 		}
+		p.Flip = cfg.Flip
 		panel = p
 	}
 
