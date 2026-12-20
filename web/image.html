@@ -1,0 +1,51 @@
+{{define "image.html"}}{{template "top" .}}
+  {{with .Image}}
+  <p class="back"><a href="/">← Slideshow</a></p>
+  <div class="cards">
+    <section class="card image">
+      <header><h2>{{.Name}}</h2><p class="hint">{{if .Location}}Taken in {{.Location}}.{{else}}No location yet; type one under the photo in the gallery.{{end}}</p></header>
+      <div class="thumb">
+        {{if eq .ID $.Current}}<span class="badge">On the Frame now</span>{{end}}
+        <img src="/slides/{{.ID}}.png" alt="{{.Name}}">
+      </div>
+    </section>
+    {{$st := or .Tag $.Tag.Style}}
+    <form class="card tag-style" action="/tag-style/{{.ID}}" method="post">
+      <header><h2>Location tag</h2><p class="hint">How the location is written on this photo. Without a style of its own it follows the <a href="/settings">Settings</a>.</p></header>
+      <label class="field"><span>Own style</span><input class="switch" type="checkbox" role="switch" name="own" value="true"{{if .Tag}} checked{{end}}></label>
+      <fieldset{{if not .Tag}} disabled{{end}}>
+        <label class="field"><span>Position</span>
+          <select name="position">
+            {{range $.Pos}}<option value="{{.}}"{{if eq . $st.Position}} selected{{end}}>{{label .}}</option>{{end}}
+          </select>
+        </label>
+        <label class="field"><span>Font</span>
+          <select name="font">
+            {{range $.Fonts}}<option value="{{.Key}}"{{if eq .Key $st.Font}} selected{{end}}>{{.Name}}</option>{{end}}
+          </select>
+        </label>
+        <label class="field"><span>Size</span><span class="unit"><input type="number" name="size" min="{{$.MinSize}}" max="{{$.MaxSize}}" value="{{$st.Size}}" required> px</span></label>
+        <label class="field"><span>Padding</span><span class="unit"><input type="number" name="padding" min="{{$.MinPad}}" max="{{$.MaxPad}}" value="{{$st.Padding}}" required> px</span></label>
+      </fieldset>
+      <p class="tag-preview" aria-hidden="true">{{or .Location "Hallstatt, Austria"}}</p>
+      <footer><button type="submit">Save</button></footer>
+    </form>
+  </div>
+  {{end}}
+</main>
+<script>
+// The style's fields only count while the photo has a style of its own;
+// preview the chosen font and size.
+const form = document.querySelector("form.tag-style");
+const preview = form.querySelector(".tag-preview");
+function showStyle() {
+  form.querySelector("fieldset").disabled = !form.elements.own.checked;
+  preview.style.fontFamily = `tag-${form.elements.font.value}`;
+  preview.style.fontSize = `${Math.min(form.elements.size.value, 120) / 2}px`;
+}
+form.addEventListener("input", showStyle);
+showStyle();
+</script>
+</body>
+</html>
+{{end}}

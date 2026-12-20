@@ -1,6 +1,7 @@
 // Package web serves the upload page: a gallery of the stored Images with an
 // upload form, and on each Image a "show now" and a delete button, the Slide
-// on the panel highlighted and its own tag Style to set. The time between Slides and the Clock's,
+// on the panel highlighted, and a settings button to its own page, where its
+// tag Style is set. The time between Slides and the Clock's,
 // Dashboard's and Tags' settings have a page of their own.
 package web
 
@@ -86,6 +87,7 @@ func New(lib *library.Library, show Slideshow, locate Locate) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.gallery)
 	mux.HandleFunc("GET /settings", s.settings)
+	mux.HandleFunc("GET /images/{id}", s.image)
 	mux.HandleFunc("POST /upload", s.upload)
 	mux.HandleFunc("POST /delete/{id}", s.delete)
 	mux.HandleFunc("POST /show/{id}", s.showNow)
@@ -111,6 +113,10 @@ func (s *server) gallery(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) settings(w http.ResponseWriter, r *http.Request) {
 	s.renderSettings(w, http.StatusOK, nil)
+}
+
+func (s *server) image(w http.ResponseWriter, r *http.Request) {
+	s.renderImage(w, r.PathValue("id"), http.StatusOK, nil)
 }
 
 // upload adds the posted Images. The page's script posts one file at a time
@@ -288,7 +294,7 @@ func (s *server) setTagStyle(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("own") == "true" {
 		st, err := tagStyle(r)
 		if err != nil {
-			s.render(w, http.StatusBadRequest, []string{"Tag style not saved: " + err.Error()})
+			s.renderImage(w, id, http.StatusBadRequest, []string{"Tag style not saved: " + err.Error()})
 			return
 		}
 		style = &st
@@ -299,11 +305,11 @@ func (s *server) setTagStyle(w http.ResponseWriter, r *http.Request) {
 		s.render(w, http.StatusNotFound, []string{"That Image is gone."})
 		return
 	case err != nil:
-		s.render(w, http.StatusInternalServerError, []string{"Saving the tag style failed: " + err.Error()})
+		s.renderImage(w, id, http.StatusInternalServerError, []string{"Saving the tag style failed: " + err.Error()})
 		return
 	}
 	go s.retag(id)
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, "/images/"+id, http.StatusSeeOther)
 }
 
 // retag shows the Slide with this ID again if it is on the panel. It waits
@@ -472,16 +478,32 @@ func (s *server) render(w http.ResponseWriter, status int, problems []string) {
 		problems = append(problems, "Could not list Images: "+err.Error())
 	}
 	slices.Reverse(entries) // newest first
-	s.write(w, "gallery.html", "Slideshow", status, problems, entries)
+	s.write(w, "gallery.html", "Slideshow", status, problems, entries, nil)
+}
+
+// renderImage writes the settings page of the Image with this ID, with any
+// errors shown above them; a missing Image gets the gallery instead.
+func (s *server) renderImage(w http.ResponseWriter, id string, status int, problems []string) {
+	entries, err := s.lib.List()
+	if err != nil {
+		s.render(w, http.StatusInternalServerError, append(problems, "Could not list Images: "+err.Error()))
+		return
+	}
+	i := slices.IndexFunc(entries, func(e library.Entry) bool { return e.ID == id })
+	if i < 0 {
+		s.render(w, http.StatusNotFound, []string{"That Image is gone."})
+		return
+	}
+	s.write(w, "image.html", entries[i].Name, status, problems, nil, &entries[i])
 }
 
 // renderSettings writes the whole settings page, with any errors shown above
 // the settings.
 func (s *server) renderSettings(w http.ResponseWriter, status int, problems []string) {
-	s.write(w, "settings.html", "Settings", status, problems, nil)
+	s.write(w, "settings.html", "Settings", status, problems, nil, nil)
 }
 
-func (s *server) write(w http.ResponseWriter, name, title string, status int, problems []string, entries []library.Entry) {
+func (s *server) write(w http.ResponseWriter, name, title string, status int, problems []string, entries []library.Entry, image *library.Entry) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := page.ExecuteTemplate(w, name, struct {
@@ -491,6 +513,7 @@ func (s *server) write(w http.ResponseWriter, name, title string, status int, pr
 		MinMins   int
 		MaxMins   int
 		Entries   []library.Entry
+		Image     *library.Entry // on an Image's own page
 		Current   string
 		Clock     slideshow.ClockSettings
 		MinStep   int
@@ -506,7 +529,7 @@ func (s *server) write(w http.ResponseWriter, name, title string, status int, pr
 		Tagging   bool
 		Dash      dashboard.Settings
 		DashMins  int
-	}{title, problems, int(s.show.SlideInterval() / time.Minute), int(slideshow.MinInterval / time.Minute), int(slideshow.MaxInterval / time.Minute), entries, s.show.Current(), s.show.ClockSettings(), slideshow.MinClockStep, slideshow.MaxClockStep, maxLocation,
+	}{title, problems, int(s.show.SlideInterval() / time.Minute), int(slideshow.MinInterval / time.Minute), int(slideshow.MaxInterval / time.Minute), entries, image, s.show.Current(), s.show.ClockSettings(), slideshow.MinClockStep, slideshow.MaxClockStep, maxLocation,
 		s.show.TagSettings(), tag.Fonts, tag.Positions, tag.MinSize, tag.MaxSize, tag.MinPadding, tag.MaxPadding, s.tagging.Load(),
 		s.show.DashboardSettings(), int(s.show.DashboardSettings().Interval / time.Minute)}); err != nil {
 		log.Printf("web: rendering page: %v", err)

@@ -25,6 +25,7 @@
           <form action="/show/{{.ID}}" method="post">
             <button class="icon" type="submit" title="Show now" aria-label="Show {{.Name}} now"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
           </form>
+          <a class="icon" href="/images/{{.ID}}" title="Settings" aria-label="Settings for {{.Name}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></a>
           <form action="/delete/{{.ID}}" method="post" onsubmit="return confirm('Delete this Image?')">
             <button class="icon danger" type="submit" title="Delete" aria-label="Delete {{.Name}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14"/></svg></button>
           </form>
@@ -36,28 +37,6 @@
           <button class="icon save" type="submit" title="Save location" aria-label="Save location of {{.Name}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></button>
         </form>
         <span class="name" title="{{.Name}}">{{.Name}}</span>
-        {{$st := or .Tag $.Tag.Style}}
-        <details class="tag-style">
-          <summary>Tag style{{if .Tag}} <span class="own">own</span>{{end}}</summary>
-          <form action="/tag-style/{{.ID}}" method="post">
-            <label class="field"><span>Own style</span><input class="switch" type="checkbox" role="switch" name="own" value="true"{{if .Tag}} checked{{end}} aria-label="Give {{.Name}} its own tag style"></label>
-            <fieldset{{if not .Tag}} disabled{{end}}>
-              <label class="field"><span>Position</span>
-                <select name="position">
-                  {{range $.Pos}}<option value="{{.}}"{{if eq . $st.Position}} selected{{end}}>{{label .}}</option>{{end}}
-                </select>
-              </label>
-              <label class="field"><span>Font</span>
-                <select name="font">
-                  {{range $.Fonts}}<option value="{{.Key}}"{{if eq .Key $st.Font}} selected{{end}}>{{.Name}}</option>{{end}}
-                </select>
-              </label>
-              <label class="field"><span>Size</span><span class="unit"><input type="number" name="size" min="{{$.MinSize}}" max="{{$.MaxSize}}" value="{{$st.Size}}" required> px</span></label>
-              <label class="field"><span>Padding</span><span class="unit"><input type="number" name="padding" min="{{$.MinPad}}" max="{{$.MaxPad}}" value="{{$st.Padding}}" required> px</span></label>
-            </fieldset>
-            <footer><button type="submit">Save</button></footer>
-          </form>
-        </details>
       </div>
     </li>
     {{end}}
@@ -152,13 +131,6 @@ document.querySelector("form.upload").addEventListener("submit", async (ev) => {
   form.reset();
   showChosen();
 });
-
-// A tag style's fields only count while the Image has a style of its own.
-for (const form of document.querySelectorAll(".tag-style form")) {
-  form.elements.own.addEventListener("change", (ev) => {
-    form.querySelector("fieldset").disabled = !ev.target.checked;
-  });
-}
 
 // Name what is chosen, and let Images be dropped anywhere on the drop zone.
 const upload = document.querySelector("form.upload");
