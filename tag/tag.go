@@ -62,26 +62,35 @@ const (
 // Positions lists the corners in the order the upload page offers them.
 var Positions = []string{TopLeft, TopRight, BottomLeft, BottomRight}
 
-// Limits of Settings.Size.
+// Limits of Style.Size and Style.Padding.
 const (
-	MinSize = 24
-	MaxSize = 200
+	MinSize    = 24
+	MaxSize    = 200
+	MinPadding = 0
+	MaxPadding = 400
 )
 
-// Settings are how tags are written, on every Slide alike.
+// Style is how one tag looks. Every Slide has the one in Settings, unless
+// its Image has a Style of its own.
+type Style struct {
+	Position string `json:"position"` // one of Positions
+	Font     string `json:"font"`     // a Font's Key
+	Size     int    `json:"size"`     // pixels per em
+	Padding  int    `json:"padding"`  // between text and the Slide's side and top edges, pixels; half that at the bottom
+}
+
+// Settings are how tags are written.
 type Settings struct {
-	On       bool
-	Auto     bool   // tag new Images from their GPS position
-	Position string // one of Positions
-	Font     string // a Font's Key
-	Size     int    // pixels per em
+	On   bool
+	Auto bool // tag new Images from their GPS position
+	Style
 }
 
 // Default is used for anything the config leaves out.
-var Default = Settings{On: true, Auto: false, Position: TopLeft, Font: "cormorant", Size: 64}
+var Default = Settings{On: true, Auto: false, Style: Style{Position: TopLeft, Font: "cormorant", Size: 64, Padding: 48}}
 
-// Validate reports settings tags can't be written with.
-func (s Settings) Validate() error {
+// Validate reports a Style tags can't be written in.
+func (s Style) Validate() error {
 	if !slices.Contains(Positions, s.Position) {
 		return fmt.Errorf("tag position %q unknown", s.Position)
 	}
@@ -90,6 +99,9 @@ func (s Settings) Validate() error {
 	}
 	if s.Size < MinSize || s.Size > MaxSize {
 		return fmt.Errorf("tag size %d px out of range (%d..%d)", s.Size, MinSize, MaxSize)
+	}
+	if s.Padding < MinPadding || s.Padding > MaxPadding {
+		return fmt.Errorf("tag padding %d px out of range (%d..%d)", s.Padding, MinPadding, MaxPadding)
 	}
 	return nil
 }
@@ -105,21 +117,18 @@ func fontByKey(key string) (Font, bool) {
 	return Fonts[i], true
 }
 
-const (
-	edge = 48 // between text and Slide edge, pixels
-	halo = 3  // outline in the opposite color, pixels
-)
+const halo = 3 // outline in the opposite color, pixels
 
 var (
 	facesMu sync.Mutex
 	parsed  = map[string]*sfnt.Font{}
-	faces   = map[Settings]font.Face{}
+	faces   = map[Style]font.Face{}
 )
 
 func face(f Font, size int) font.Face {
 	facesMu.Lock()
 	defer facesMu.Unlock()
-	key := Settings{Font: f.Key, Size: size}
+	key := Style{Font: f.Key, Size: size}
 	if fc, ok := faces[key]; ok {
 		return fc
 	}
@@ -139,11 +148,14 @@ func face(f Font, size int) font.Face {
 	return fc
 }
 
-// Draw writes location onto s as set: black on light photos, white on dark
+// Draw writes location onto s as set, in style unless that is nil: black on light photos, white on dark
 // ones, with a thin halo of the other color to keep it legible on busy
 // ones. In a bottom corner it stays above y bottom, which keeps it clear of
 // the Clock. Nothing is drawn while tags are off or location is "".
-func Draw(s *image.Gray, location string, set Settings, bottom int) {
+func Draw(s *image.Gray, location string, set Settings, style *Style, bottom int) {
+	if style != nil {
+		set.Style = *style
+	}
 	f, ok := fontByKey(set.Font)
 	if !set.On || location == "" || !ok {
 		return
@@ -158,13 +170,14 @@ func Draw(s *image.Gray, location string, set Settings, bottom int) {
 	}
 	w, h := ruleW+gap+adv, m.Ascent.Ceil()+m.Descent.Ceil()
 
-	x, top := b.Min.X+edge, b.Min.Y+edge
+	pad := set.Padding
+	x, top := b.Min.X+pad, b.Min.Y+pad
 	right := set.Position == TopRight || set.Position == BottomRight
 	if right {
-		x = b.Max.X - edge - w
+		x = b.Max.X - pad - w
 	}
 	if set.Position == BottomLeft || set.Position == BottomRight {
-		top = min(b.Max.Y, bottom) - edge/2 - h
+		top = min(b.Max.Y, bottom) - pad/2 - h
 	}
 	base := top + m.Ascent.Ceil()
 	area := image.Rect(x, top, x+w, top+h).Intersect(b)

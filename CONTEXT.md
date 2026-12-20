@@ -29,7 +29,7 @@ One physical update of the panel. A _full_ Refresh redraws and clears the whole 
 _Avoid_: Redraw, update, flip
 
 **Tag**:
-An Image's location written onto its Slide when it is shown. Typed on the upload page or looked up from the Image's GPS position.
+An Image's location written onto its Slide when it is shown. Typed on the upload page or looked up from the Image's GPS position. Its style (position, font, size, padding) is the Frame's, unless the Image has a style of its own.
 _Avoid_: Caption, label
 
 **Dashboard**:

@@ -39,6 +39,8 @@
         </select>
       </label>
       <label class="field"><span>Size</span><span class="unit"><input type="number" name="size" min="{{.MinSize}}" max="{{.MaxSize}}" value="{{.Tag.Size}}" required> px</span></label>
+      <label class="field"><span>Padding</span><span class="unit"><input type="number" name="padding" min="{{.MinPad}}" max="{{.MaxPad}}" value="{{.Tag.Padding}}" required> px</span></label>
+      <p class="hint">Each photo can have a style of its own, under “Tag style” in the gallery.</p>
       <p class="tag-preview" aria-hidden="true">Hallstatt, Austria</p>
       <footer>
         <button class="outline" type="submit" formaction="/tags/auto"{{if .Tagging}} disabled{{end}} title="Looks up the place for every untagged photo with a GPS position">{{if .Tagging}}Tagging…{{else}}Tag photos from GPS{{end}}</button>

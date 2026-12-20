@@ -533,17 +533,18 @@ func (s *Slideshow) Retag(id string) error {
 	return s.show(id)
 }
 
-func (s *Slideshow) location(id string) string {
+// entry is the Library's Entry for the Image with this ID, or a blank one.
+func (s *Slideshow) entry(id string) library.Entry {
 	entries, err := s.Library.List()
 	if err != nil {
-		return ""
+		return library.Entry{}
 	}
 	for _, e := range entries {
 		if e.ID == id {
-			return e.Location
+			return e
 		}
 	}
-	return ""
+	return library.Entry{}
 }
 
 // show saves the Shuffle and does the Refresh. The Shuffle is saved first, so
@@ -560,7 +561,8 @@ func (s *Slideshow) show(id string) error {
 	if s.clockActive() {
 		bottom = clock.Band(sl.Bounds()).Min.Y
 	}
-	tag.Draw(sl, s.location(id), s.TagSettings(), bottom)
+	e := s.entry(id)
+	tag.Draw(sl, e.Location, s.TagSettings(), e.Tag, bottom)
 	if err := s.Panel.Show(sl); err != nil {
 		s.clean = nil
 		return fmt.Errorf("showing Slide %s: %w", id, err)

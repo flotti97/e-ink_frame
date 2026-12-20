@@ -1,6 +1,6 @@
 // Package web serves the upload page: a gallery of the stored Images with an
 // upload form, and on each Image a "show now" and a delete button, the Slide
-// on the panel highlighted. The time between Slides and the Clock's,
+// on the panel highlighted and its own tag Style to set. The time between Slides and the Clock's,
 // Dashboard's and Tags' settings have a page of their own.
 package web
 
@@ -92,6 +92,7 @@ func New(lib *library.Library, show Slideshow, locate Locate) http.Handler {
 	mux.HandleFunc("POST /interval", s.setInterval)
 	mux.HandleFunc("POST /clock", s.setClock)
 	mux.HandleFunc("POST /location/{id}", s.setLocation)
+	mux.HandleFunc("POST /tag-style/{id}", s.setTagStyle)
 	mux.HandleFunc("POST /tags", s.setTags)
 	mux.HandleFunc("POST /dashboard", s.setDashboard)
 	mux.HandleFunc("POST /dashboard/{state}", s.switchDashboard)
@@ -279,6 +280,32 @@ func (s *server) setLocation(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
+// setTagStyle gives one Image a tag Style of its own, or, unless "own" is
+// posted, puts it back on the Frame's tag settings.
+func (s *server) setTagStyle(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var style *tag.Style
+	if r.FormValue("own") == "true" {
+		st, err := tagStyle(r)
+		if err != nil {
+			s.render(w, http.StatusBadRequest, []string{"Tag style not saved: " + err.Error()})
+			return
+		}
+		style = &st
+	}
+	err := s.lib.SetTagStyle(id, style)
+	switch {
+	case errors.Is(err, library.ErrNotFound):
+		s.render(w, http.StatusNotFound, []string{"That Image is gone."})
+		return
+	case err != nil:
+		s.render(w, http.StatusInternalServerError, []string{"Saving the tag style failed: " + err.Error()})
+		return
+	}
+	go s.retag(id)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
 // retag shows the Slide with this ID again if it is on the panel. It waits
 // for a Refresh, so it runs in the background.
 func (s *server) retag(id string) {
@@ -328,20 +355,28 @@ func (s *server) switchDashboard(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *server) setTags(w http.ResponseWriter, r *http.Request) {
+// tagStyle reads a tag Style from the form fields position, font, size and
+// padding.
+func tagStyle(r *http.Request) (tag.Style, error) {
 	size, err := strconv.Atoi(r.FormValue("size"))
 	if err != nil {
-		s.renderSettings(w, http.StatusBadRequest, []string{"Tag size must be a whole number of pixels."})
-		return
+		return tag.Style{}, errors.New("size must be a whole number of pixels")
 	}
-	t := tag.Settings{
-		On: r.FormValue("on") == "true", Auto: r.FormValue("auto") == "true",
-		Position: r.FormValue("position"), Font: r.FormValue("font"), Size: size,
+	pad, err := strconv.Atoi(r.FormValue("padding"))
+	if err != nil {
+		return tag.Style{}, errors.New("padding must be a whole number of pixels")
 	}
-	if err := t.Validate(); err != nil {
+	st := tag.Style{Position: r.FormValue("position"), Font: r.FormValue("font"), Size: size, Padding: pad}
+	return st, st.Validate()
+}
+
+func (s *server) setTags(w http.ResponseWriter, r *http.Request) {
+	st, err := tagStyle(r)
+	if err != nil {
 		s.renderSettings(w, http.StatusBadRequest, []string{"Tag settings not saved: " + err.Error()})
 		return
 	}
+	t := tag.Settings{On: r.FormValue("on") == "true", Auto: r.FormValue("auto") == "true", Style: st}
 	if err := s.show.SetTag(t); err != nil {
 		s.renderSettings(w, http.StatusInternalServerError, []string{"Saving the tag settings failed: " + err.Error()})
 		return
@@ -466,11 +501,13 @@ func (s *server) write(w http.ResponseWriter, name, title string, status int, pr
 		Pos       []string
 		MinSize   int
 		MaxSize   int
+		MinPad    int
+		MaxPad    int
 		Tagging   bool
 		Dash      dashboard.Settings
 		DashMins  int
 	}{title, problems, int(s.show.SlideInterval() / time.Minute), int(slideshow.MinInterval / time.Minute), int(slideshow.MaxInterval / time.Minute), entries, s.show.Current(), s.show.ClockSettings(), slideshow.MinClockStep, slideshow.MaxClockStep, maxLocation,
-		s.show.TagSettings(), tag.Fonts, tag.Positions, tag.MinSize, tag.MaxSize, s.tagging.Load(),
+		s.show.TagSettings(), tag.Fonts, tag.Positions, tag.MinSize, tag.MaxSize, tag.MinPadding, tag.MaxPadding, s.tagging.Load(),
 		s.show.DashboardSettings(), int(s.show.DashboardSettings().Interval / time.Minute)}); err != nil {
 		log.Printf("web: rendering page: %v", err)
 	}

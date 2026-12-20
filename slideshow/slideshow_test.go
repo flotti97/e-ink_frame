@@ -19,6 +19,7 @@ import (
 	"github.com/flotti97/e-ink_frame/it8951"
 	"github.com/flotti97/e-ink_frame/library"
 	"github.com/flotti97/e-ink_frame/slide"
+	"github.com/flotti97/e-ink_frame/tag"
 )
 
 func TestFakePanelWritesTheSlideAsPNG(t *testing.T) {
@@ -585,6 +586,58 @@ func TestSetSlideIntervalRejectsOutOfRange(t *testing.T) {
 	for _, d := range []time.Duration{0, 30 * time.Second, 25 * time.Hour} {
 		if err := show.SetSlideInterval(d); err == nil {
 			t.Errorf("%s accepted", d)
+		}
+	}
+}
+
+// taggedLibrary holds one white Slide, "a", whose Image has this Entry.
+type taggedLibrary struct {
+	fakeLibrary
+	entry library.Entry
+}
+
+func (l taggedLibrary) List() ([]library.Entry, error) { return []library.Entry{l.entry}, nil }
+
+func TestTagIsWrittenInTheImagesOwnStyle(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		own     *tag.Style
+		topLeft bool
+	}{
+		{"Frame's style", nil, true},
+		{"own style", &tag.Style{Position: tag.BottomRight, Font: "marker", Size: 80, Padding: 20}, false},
+	} {
+		lib := taggedLibrary{fakeLibrary{t.TempDir()}, library.Entry{ID: "a", Location: "Lisbon", Tag: c.own}}
+		s := image.NewGray(image.Rect(0, 0, 1872, 1404))
+		for i := range s.Pix {
+			s.Pix[i] = 0xFF
+		}
+		var b bytes.Buffer
+		png.Encode(&b, s)
+		os.WriteFile(lib.SlidePath("a"), b.Bytes(), 0o644)
+		panel := &framePanel{}
+		show := &Slideshow{
+			Library: lib, Panel: panel, Shuffle: &Shuffle{},
+			StatePath: filepath.Join(t.TempDir(), "shuffle.json"),
+			Rand:      newRand(), Log: log.New(io.Discard, "", 0),
+			Tag: tag.Default, // top left
+		}
+		if err := show.Step(); err != nil {
+			t.Fatal(err)
+		}
+		inked := func(r image.Rectangle) bool {
+			for y := r.Min.Y; y < r.Max.Y; y++ {
+				for x := r.Min.X; x < r.Max.X; x++ {
+					if panel.img.GrayAt(x, y).Y < 0x80 {
+						return true
+					}
+				}
+			}
+			return false
+		}
+		tl, br := inked(image.Rect(0, 0, 936, 702)), inked(image.Rect(936, 702, 1872, 1404))
+		if tl != c.topLeft || br == c.topLeft {
+			t.Errorf("%s: ink top left %v, bottom right %v", c.name, tl, br)
 		}
 	}
 }

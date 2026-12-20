@@ -17,7 +17,7 @@ import (
 //
 //	{"interval": "45m", "library": "data", "state": "data/shuffle.json", "listen": ":8080", "vcom": -1.58, "flip": false,
 //	 "clock": true, "clock_step": 20, "clock_style": "ink",
-//	 "tag": true, "tag_auto": true, "tag_position": "top-left", "tag_font": "caveat", "tag_size": 64,
+//	 "tag": true, "tag_auto": true, "tag_position": "top-left", "tag_font": "caveat", "tag_size": 64, "tag_padding": 48,
 //	 "dashboard": false, "dashboard_url": "http://homeassistant.local:10000/lovelace/0?viewport=1872x1404", "dashboard_interval": "5m"}
 type Config struct {
 	Interval  time.Duration      // time between Slides
@@ -98,6 +98,7 @@ func LoadConfig(path string) (Config, error) {
 		TagPos   *string  `json:"tag_position"`
 		TagFont  *string  `json:"tag_font"`
 		TagSize  *int     `json:"tag_size"`
+		TagPad   *int     `json:"tag_padding"`
 		Dash     *bool    `json:"dashboard"`
 		DashURL  *string  `json:"dashboard_url"`
 		DashIntv *string  `json:"dashboard_interval"`
@@ -156,6 +157,9 @@ func LoadConfig(path string) (Config, error) {
 	if raw.TagSize != nil {
 		c.Tag.Size = *raw.TagSize
 	}
+	if raw.TagPad != nil {
+		c.Tag.Padding = *raw.TagPad
+	}
 	if raw.Dash != nil {
 		c.Dashboard.On = *raw.Dash
 	}
@@ -196,7 +200,7 @@ func SaveInterval(path string, d time.Duration) error {
 // SaveTag sets the tag settings in the config file at path, keeping its
 // other settings. A missing file is created.
 func SaveTag(path string, t tag.Settings) error {
-	return save(path, map[string]any{"tag": t.On, "tag_auto": t.Auto, "tag_position": t.Position, "tag_font": t.Font, "tag_size": t.Size})
+	return save(path, map[string]any{"tag": t.On, "tag_auto": t.Auto, "tag_position": t.Position, "tag_font": t.Font, "tag_size": t.Size, "tag_padding": t.Padding})
 }
 
 // SaveDashboard sets the dashboard settings in the config file at path,

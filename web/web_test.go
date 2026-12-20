@@ -499,19 +499,73 @@ func TestUploadUsesTheBrowsersSlideOrRendersItsOwn(t *testing.T) {
 func TestTagSettingsAreShownAndSaved(t *testing.T) {
 	_, show, h := newServerWithSlideshow(t)
 	body := get(h, "/settings").Body.String()
-	for _, want := range []string{`action="/tags"`, `value="cormorant" selected`, `value="top-left" selected`, `name="size"`} {
+	for _, want := range []string{`action="/tags"`, `value="cormorant" selected`, `value="top-left" selected`, `name="size"`, `name="padding" min="0" max="400" value="48"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page is missing %s", want)
 		}
 	}
-	if rec := postForm(h, "/tags", "on=true&auto=true&position=bottom-right&font=caveat&size=90"); rec.Code != http.StatusSeeOther {
+	if rec := postForm(h, "/tags", "on=true&auto=true&position=bottom-right&font=caveat&size=90&padding=30"); rec.Code != http.StatusSeeOther {
 		t.Fatalf("saving answered %d", rec.Code)
 	}
-	if want := (tag.Settings{On: true, Auto: true, Position: "bottom-right", Font: "caveat", Size: 90}); show.tag != want {
+	if want := (tag.Settings{On: true, Auto: true, Style: tag.Style{Position: "bottom-right", Font: "caveat", Size: 90, Padding: 30}}); show.tag != want {
 		t.Fatalf("saved %+v, want %+v", show.tag, want)
 	}
-	if rec := postForm(h, "/tags", "position=middle&font=caveat&size=90"); rec.Code != http.StatusBadRequest {
+	if rec := postForm(h, "/tags", "position=middle&font=caveat&size=90&padding=30"); rec.Code != http.StatusBadRequest {
 		t.Fatalf("bad position answered %d", rec.Code)
+	}
+	if rec := postForm(h, "/tags", "position=top-left&font=caveat&size=90&padding=-5"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad padding answered %d", rec.Code)
+	}
+}
+
+func TestEachImageCanHaveItsOwnTagStyle(t *testing.T) {
+	lib, show, h := newServerWithSlideshow(t)
+	e, err := lib.Add("a.png", bytes.NewReader(pngBytes(t, 0x80)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	show.retagged = make(chan string, 1)
+
+	// Without a style of its own the form offers the Frame's.
+	body := get(h, "/").Body.String()
+	for _, want := range []string{`action="/tag-style/` + e.ID + `"`, `<fieldset disabled>`, `name="padding" min="0" max="400" value="48"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("gallery is missing %s", want)
+		}
+	}
+
+	if rec := postForm(h, "/tag-style/"+e.ID, "own=true&position=bottom-left&font=marker&size=100&padding=12"); rec.Code != http.StatusSeeOther {
+		t.Fatalf("saving answered %d %s", rec.Code, rec.Body)
+	}
+	entries, _ := lib.List()
+	if want := (tag.Style{Position: "bottom-left", Font: "marker", Size: 100, Padding: 12}); entries[0].Tag == nil || *entries[0].Tag != want {
+		t.Fatalf("saved %+v, want %+v", entries[0].Tag, want)
+	}
+	if id := <-show.retagged; id != e.ID {
+		t.Fatalf("retagged %s, want %s", id, e.ID)
+	}
+	body = get(h, "/").Body.String()
+	for _, want := range []string{`value="marker" selected`, `value="bottom-left" selected`, `name="padding" min="0" max="400" value="12"`, `class="own"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("gallery is missing %s", want)
+		}
+	}
+	if show.tag != tag.Default {
+		t.Errorf("an Image's style changed the Frame's tag settings to %+v", show.tag)
+	}
+
+	if rec := postForm(h, "/tag-style/"+e.ID, "own=true&position=top-left&font=marker&size=100&padding=999"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad padding answered %d", rec.Code)
+	}
+	if rec := postForm(h, "/tag-style/"+e.ID, ""); rec.Code != http.StatusSeeOther {
+		t.Fatalf("going back to the Frame's style answered %d", rec.Code)
+	}
+	<-show.retagged
+	if entries, _ := lib.List(); entries[0].Tag != nil {
+		t.Fatalf("style still %+v", *entries[0].Tag)
+	}
+	if rec := postForm(h, "/tag-style/nope", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown Image answered %d", rec.Code)
 	}
 }
 

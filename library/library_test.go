@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/flotti97/e-ink_frame/slide"
+	"github.com/flotti97/e-ink_frame/tag"
 )
 
 func testImage(shade uint8) image.Image {
@@ -325,6 +326,34 @@ func TestSetLocation(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 	if err := l.SetLocation("nope", "x"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown ID: %v", err)
+	}
+}
+
+func TestSetTagStyle(t *testing.T) {
+	l := open(t)
+	e, err := l.Add("a.png", bytes.NewReader(pngBytes(t, 0x80)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.SetLocation(e.ID, "Lisbon"); err != nil {
+		t.Fatal(err)
+	}
+	own := tag.Style{Position: tag.BottomRight, Font: "marker", Size: 90, Padding: 12}
+	if err := l.SetTagStyle(e.ID, &own); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := l.List()
+	if len(got) != 1 || got[0].Tag == nil || *got[0].Tag != own || got[0].Location != "Lisbon" {
+		t.Fatalf("got %+v", got)
+	}
+	if err := l.SetTagStyle(e.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := l.List(); got[0].Tag != nil {
+		t.Fatalf("style still %+v after clearing it", *got[0].Tag)
+	}
+	if err := l.SetTagStyle("nope", &own); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown ID: %v", err)
 	}
 }

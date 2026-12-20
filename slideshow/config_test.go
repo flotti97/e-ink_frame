@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/flotti97/e-ink_frame/tag"
 )
 
 func writeConfig(t *testing.T, body string) string {
@@ -130,5 +132,23 @@ func TestSaveClockKeepsTheOtherSettings(t *testing.T) {
 	}
 	if c, err := LoadConfig(missing); err != nil || c.Clock != DefaultConfig.Clock {
 		t.Errorf("new config = %+v, %v", c, err)
+	}
+}
+
+func TestTagSettingsAreLoadedAndSaved(t *testing.T) {
+	c, err := LoadConfig(writeConfig(t, `{}`))
+	if err != nil || c.Tag != tag.Default {
+		t.Fatalf("default tag = %+v, %v", c.Tag, err)
+	}
+	path := writeConfig(t, `{"interval": "10m"}`)
+	want := tag.Settings{On: true, Style: tag.Style{Position: tag.BottomLeft, Font: "caveat", Size: 70, Padding: 15}}
+	if err := SaveTag(path, want); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := LoadConfig(path); err != nil || c.Tag != want || c.Interval != 10*time.Minute {
+		t.Errorf("config after saving = %+v, %v", c, err)
+	}
+	if _, err := LoadConfig(writeConfig(t, `{"tag_padding": 500}`)); err == nil {
+		t.Error("padding 500 accepted")
 	}
 }

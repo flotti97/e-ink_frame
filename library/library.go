@@ -28,6 +28,7 @@ import (
 
 	"github.com/flotti97/e-ink_frame/internal/atomicfile"
 	"github.com/flotti97/e-ink_frame/slide"
+	"github.com/flotti97/e-ink_frame/tag"
 )
 
 // ErrNotFound is returned when no Image has the given ID.
@@ -41,6 +42,9 @@ type Entry struct {
 	Added time.Time `json:"added"`
 	// Location is where the Image was taken, written onto its Slide; "" for none.
 	Location string `json:"location,omitempty"`
+	// Tag is how Location is written on this Image's Slide; nil for the
+	// Frame's tag settings.
+	Tag *tag.Style `json:"tag,omitempty"`
 }
 
 // Library is a directory of Images and their Slides. It is safe for
@@ -257,6 +261,17 @@ func (l *Library) Delete(id string) error {
 
 // SetLocation sets where the Image with this ID was taken.
 func (l *Library) SetLocation(id, location string) error {
+	return l.update(id, func(e *Entry) { e.Location = location })
+}
+
+// SetTagStyle sets how the location is written on the Slide of the Image
+// with this ID; nil goes back to the Frame's tag settings.
+func (l *Library) SetTagStyle(id string, style *tag.Style) error {
+	return l.update(id, func(e *Entry) { e.Tag = style })
+}
+
+// update changes the Entry with this ID with change, and saves it.
+func (l *Library) update(id string, change func(*Entry)) error {
 	unlock, err := l.lock()
 	if err != nil {
 		return err
@@ -267,7 +282,7 @@ func (l *Library) SetLocation(id, location string) error {
 	if err != nil {
 		return err
 	}
-	e.Location = location
+	change(&e)
 	meta, err := json.Marshal(e)
 	if err != nil {
 		return err
