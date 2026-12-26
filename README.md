@@ -17,9 +17,9 @@ A picture frame that slowly rotates through your photos on a 10.3" e-paper panel
 3. The **Slideshow** shows one **Slide** at a time, every 45 minutes by default. The order is shuffled, and every **Slide** is shown once before any repeats.
 4. Each change is a full **Refresh** of the panel. The panel sleeps between Refreshes, and the last **Slide** stays visible if Wi-Fi or the service fails.
 
-The upload page is a gallery of Images with delete buttons, a "show now" button on each, and the current **Slide** highlighted. The time between Slides and the Clock, Dashboard and Tag settings are on a page of their own, `/settings`; changes there are saved to `frame.json`.
+The upload page is a gallery of Images with delete buttons, a "show now" button on each, and the current **Slide** highlighted. The time between Slides and the Clock, Weather, Dashboard and Tag settings are on a page of their own, `/settings`; changes there are saved to `frame.json`.
 
-The terms **Frame**, **Image**, **Slide**, **Slideshow** and **Refresh** are defined in [CONTEXT.md](CONTEXT.md).
+The terms **Frame**, **Image**, **Slide**, **Slideshow**, **Refresh**, **Interlude**, **Forecast**, **Radar** and **Place** are defined in [CONTEXT.md](CONTEXT.md).
 
 ## Home Assistant dashboard
 
@@ -40,6 +40,24 @@ rest_command:
     url: http://<pi-address>:8080/dashboard/off
     method: post
 ```
+
+## Weather
+
+Every few Slides the Frame can show an **Interlude** instead: the **Forecast** or the **Radar** for one **Place**. It draws both itself, in shapes and grays that read well on e-paper, so it needs nothing but the internet.
+
+- The **Forecast** shows the weather now (with snow depth and the freezing level), the next 48 hours as a temperature curve over rain and snow bars, and the week ahead. Data: [Open-Meteo](https://open-meteo.com).
+- The **Radar** shows where it rained or snowed in the last few minutes, about 780 × 590 km around the Place, darker for heavier, striped for snow, on a map of borders, lakes and towns. Data: [RainViewer](https://www.rainviewer.com/api.html) (free for personal use), map: [Natural Earth](https://www.naturalearthdata.com).
+
+On the settings page, under **Weather**, type a town (or `latitude, longitude`), switch on the Forecast, the Radar or both, and say after how many photos they come. Each stays up as long as a photo. A town comes with its own height; set a higher one to get the forecast for the slopes. "Show forecast now" and "show radar now" put one up straight away, and show any error on the page. When a service can't be reached, the Frame tries once more and otherwise shows a photo.
+
+Try them on a PC, as the panel would show them:
+
+```bash
+go run ./cmd/interlude -place Hallstatt forecast forecast.png
+go run ./cmd/interlude -lat 47.39 -lon 12.64 -name Saalbach radar radar.png
+```
+
+The base map is made from Natural Earth GeoJSON with `go run ./cmd/basemap <dir> radar/basemap.bin.gz`; see [cmd/basemap](cmd/basemap/main.go) for the files. Why the Frame draws these pages itself: [ADR 0002](docs/adr/0002-interludes-drawn-on-the-frame.md).
 
 ## Stack
 

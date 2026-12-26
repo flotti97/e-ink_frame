@@ -1,8 +1,8 @@
 // Package web serves the upload page: a gallery of the stored Images with an
 // upload form, and on each Image a "show now" and a delete button, the Slide
 // on the panel highlighted, and a settings button to its own page, where its
-// tag Style is set. The time between Slides and the Clock's,
-// Dashboard's and Tags' settings have a page of their own.
+// tag Style is set. The time between Slides and the Clock's, Dashboard's,
+// Interludes' and Tags' settings have a page of their own.
 package web
 
 import (
@@ -25,7 +25,9 @@ import (
 	"time"
 
 	"github.com/flotti97/e-ink_frame/dashboard"
+	"github.com/flotti97/e-ink_frame/forecast"
 	"github.com/flotti97/e-ink_frame/geotag"
+	"github.com/flotti97/e-ink_frame/interlude"
 	"github.com/flotti97/e-ink_frame/library"
 	"github.com/flotti97/e-ink_frame/slideshow"
 	"github.com/flotti97/e-ink_frame/tag"
@@ -68,22 +70,30 @@ type Slideshow interface {
 	SetTag(t tag.Settings) error
 	DashboardSettings() dashboard.Settings
 	SetDashboard(d dashboard.Settings) error
+	InterludeSettings() interlude.Settings
+	SetInterludes(set interlude.Settings) error
+	ShowInterlude(k interlude.Kind) error
 }
 
 // Locate names the place at a GPS position, such as geotag.Nominatim.Locate.
 type Locate func(ctx context.Context, lat, lon float64) (string, error)
 
+// Search finds a place by name, such as forecast.Search.
+type Search func(ctx context.Context, name string) (forecast.Place, error)
+
 type server struct {
 	lib     *library.Library
 	show    Slideshow
 	locate  Locate
+	search  Search
 	tagging atomic.Bool // a run of tagAll is going
 }
 
 // New returns the handler for the upload page. Images are tagged with the
-// place locate names for their GPS position.
-func New(lib *library.Library, show Slideshow, locate Locate) http.Handler {
-	s := &server{lib: lib, show: show, locate: locate}
+// place locate names for their GPS position; the Interludes' place is found
+// by name with search.
+func New(lib *library.Library, show Slideshow, locate Locate, search Search) http.Handler {
+	s := &server{lib: lib, show: show, locate: locate, search: search}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.gallery)
 	mux.HandleFunc("GET /settings", s.settings)
@@ -98,6 +108,8 @@ func New(lib *library.Library, show Slideshow, locate Locate) http.Handler {
 	mux.HandleFunc("POST /tags", s.setTags)
 	mux.HandleFunc("POST /dashboard", s.setDashboard)
 	mux.HandleFunc("POST /dashboard/{state}", s.switchDashboard)
+	mux.HandleFunc("POST /interludes", s.setInterludes)
+	mux.HandleFunc("POST /interludes/show/{kind}", s.showInterlude)
 	mux.HandleFunc("POST /tags/auto", s.autoTagAll)
 	mux.HandleFunc("GET /fonts/{file}", s.font)
 	mux.HandleFunc("GET /slides/{file}", s.slide)
@@ -361,6 +373,66 @@ func (s *server) switchDashboard(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// setInterludes saves which Interludes are shown, how often and for where.
+// A place typed anew is looked up by name; the elevation typed counts only
+// for the place already set, as a new one comes with its own.
+func (s *server) setInterludes(w http.ResponseWriter, r *http.Request) {
+	every, err := strconv.Atoi(r.FormValue("every"))
+	if err != nil {
+		s.renderSettings(w, http.StatusBadRequest, []string{"The number of Slides between Interludes must be a whole number."})
+		return
+	}
+	cur := s.show.InterludeSettings()
+	set := interlude.Settings{Forecast: r.FormValue("forecast") == "true", Radar: r.FormValue("radar") == "true", Every: every, Place: cur.Place}
+	name := strings.Join(strings.Fields(r.FormValue("place")), " ")
+	switch {
+	case name == "":
+		set.Place = forecast.Place{}
+	case name != cur.Place.Label():
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		p, err := s.search(ctx, name)
+		if err != nil {
+			s.renderSettings(w, http.StatusBadRequest, []string{"Weather settings not saved: " + err.Error()})
+			return
+		}
+		set.Place = p
+	default:
+		if e := strings.TrimSpace(r.FormValue("elevation")); e != "" {
+			m, err := strconv.ParseFloat(e, 64)
+			if err != nil {
+				s.renderSettings(w, http.StatusBadRequest, []string{"The elevation must be a number of metres."})
+				return
+			}
+			set.Place.Elevation = m
+		}
+	}
+	if err := set.Validate(); err != nil {
+		s.renderSettings(w, http.StatusBadRequest, []string{"Weather settings not saved: " + err.Error()})
+		return
+	}
+	if err := s.show.SetInterludes(set); err != nil {
+		s.renderSettings(w, http.StatusInternalServerError, []string{"Saving the weather settings failed: " + err.Error()})
+		return
+	}
+	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+}
+
+// showInterlude puts the Forecast or the Radar on the panel straight away.
+// It waits for the fetch and the Refresh, so a failure shows on the page.
+func (s *server) showInterlude(w http.ResponseWriter, r *http.Request) {
+	k := interlude.Kind(r.PathValue("kind"))
+	if !slices.Contains(interlude.Kinds, k) {
+		http.NotFound(w, r)
+		return
+	}
+	if err := s.show.ShowInterlude(k); err != nil {
+		s.renderSettings(w, http.StatusBadGateway, []string{fmt.Sprintf("Showing the %s failed: %v", k, err)})
+		return
+	}
+	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+}
+
 // tagStyle reads a tag Style from the form fields position, font, size and
 // padding.
 func tagStyle(r *http.Request) (tag.Style, error) {
@@ -529,9 +601,13 @@ func (s *server) write(w http.ResponseWriter, name, title string, status int, pr
 		Tagging   bool
 		Dash      dashboard.Settings
 		DashMins  int
+		Inter     interlude.Settings
+		MinEvery  int
+		MaxEvery  int
 	}{title, problems, int(s.show.SlideInterval() / time.Minute), int(slideshow.MinInterval / time.Minute), int(slideshow.MaxInterval / time.Minute), entries, image, s.show.Current(), s.show.ClockSettings(), slideshow.MinClockStep, slideshow.MaxClockStep, maxLocation,
 		s.show.TagSettings(), tag.Fonts, tag.Positions, tag.MinSize, tag.MaxSize, tag.MinPadding, tag.MaxPadding, s.tagging.Load(),
-		s.show.DashboardSettings(), int(s.show.DashboardSettings().Interval / time.Minute)}); err != nil {
+		s.show.DashboardSettings(), int(s.show.DashboardSettings().Interval / time.Minute),
+		s.show.InterludeSettings(), interlude.MinEvery, interlude.MaxEvery}); err != nil {
 		log.Printf("web: rendering page: %v", err)
 	}
 }

@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"github.com/flotti97/e-ink_frame/dashboard"
+	"github.com/flotti97/e-ink_frame/forecast"
+	"github.com/flotti97/e-ink_frame/interlude"
 	"github.com/flotti97/e-ink_frame/library"
 	"github.com/flotti97/e-ink_frame/slide"
 	"github.com/flotti97/e-ink_frame/slideshow"
@@ -37,6 +39,27 @@ type fakeSlideshow struct {
 	retagged chan string
 	dash     dashboard.Settings
 	interval time.Duration
+	inter    interlude.Settings
+	shownK   []interlude.Kind
+	showErr  error
+}
+
+func (f *fakeSlideshow) InterludeSettings() interlude.Settings { return f.inter }
+
+func (f *fakeSlideshow) SetInterludes(set interlude.Settings) error {
+	if err := set.Validate(); err != nil {
+		return err
+	}
+	f.inter = set
+	return nil
+}
+
+func (f *fakeSlideshow) ShowInterlude(k interlude.Kind) error {
+	if f.showErr != nil {
+		return f.showErr
+	}
+	f.shownK = append(f.shownK, k)
+	return nil
 }
 
 func (f *fakeSlideshow) SlideInterval() time.Duration { return f.interval }
@@ -105,8 +128,8 @@ func newServerWithSlideshow(t *testing.T) (*library.Library, *fakeSlideshow, htt
 	if err != nil {
 		t.Fatal(err)
 	}
-	show := &fakeSlideshow{tag: tag.Default}
-	return lib, show, New(lib, show, func(context.Context, float64, float64) (string, error) { return "Nowhere", nil })
+	show := &fakeSlideshow{tag: tag.Default, inter: interlude.Default}
+	return lib, show, New(lib, show, func(context.Context, float64, float64) (string, error) { return "Nowhere", nil }, fakeSearch)
 }
 
 func pngBytes(t *testing.T, shade uint8) []byte {
@@ -672,5 +695,80 @@ func TestDashboardSwitchesOnAndOff(t *testing.T) {
 	}
 	if rec := postForm(h, "/dashboard/maybe", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("maybe answered %d", rec.Code)
+	}
+}
+
+var saalbach = forecast.Place{Name: "Saalbach", Region: "State of Salzburg, Austria", Lat: 47.3914, Lon: 12.6364, Elevation: 1003}
+
+// fakeSearch knows Saalbach only.
+func fakeSearch(_ context.Context, name string) (forecast.Place, error) {
+	if name == "Saalbach" {
+		return saalbach, nil
+	}
+	return forecast.Place{}, fmt.Errorf("%q: %w", name, forecast.ErrNoSuchPlace)
+}
+
+func TestWeatherSettingsLookUpANewPlace(t *testing.T) {
+	_, show, h := newServerWithSlideshow(t)
+	if rec := postForm(h, "/interludes", "place=+Saalbach+&forecast=true&radar=true&every=3&elevation=0"); rec.Code != http.StatusSeeOther {
+		t.Fatalf("saving answered %d: %s", rec.Code, rec.Body)
+	}
+	want := interlude.Settings{Forecast: true, Radar: true, Every: 3, Place: saalbach}
+	if show.inter != want {
+		t.Errorf("settings %+v, want %+v", show.inter, want)
+	}
+	page := get(h, "/settings").Body.String()
+	for _, w := range []string{`action="/interludes"`, `value="Saalbach, State of Salzburg, Austria"`, `name="elevation" min="-500" max="9000" step="1" value="1003"`,
+		`name="every" min="1" max="100" value="3"`, `form="show-forecast"`, `action="/interludes/show/radar"`} {
+		if !strings.Contains(page, w) {
+			t.Errorf("page lacks %s", w)
+		}
+	}
+}
+
+func TestWeatherSettingsKeepThePlaceAndTakeItsHeight(t *testing.T) {
+	_, show, h := newServerWithSlideshow(t)
+	show.inter = interlude.Settings{Forecast: true, Every: 4, Place: saalbach}
+	if rec := postForm(h, "/interludes", "place=Saalbach%2C+State+of+Salzburg%2C+Austria&forecast=true&every=4&elevation=2000"); rec.Code != http.StatusSeeOther {
+		t.Fatalf("saving answered %d: %s", rec.Code, rec.Body)
+	}
+	if show.inter.Place.Name != "Saalbach" || show.inter.Place.Elevation != 2000 {
+		t.Errorf("place %+v, want Saalbach at 2000 m", show.inter.Place)
+	}
+}
+
+func TestWeatherSettingsRefuseWhatCannotWork(t *testing.T) {
+	_, show, h := newServerWithSlideshow(t)
+	for _, form := range []string{
+		"place=&forecast=true&every=4",          // nowhere
+		"place=Atlantis&forecast=true&every=4",  // unknown
+		"place=Saalbach&forecast=true&every=0",  // too often
+		"place=Saalbach&forecast=true&every=xx", // not a number
+	} {
+		rec := postForm(h, "/interludes", form)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "problems") {
+			t.Errorf("%s answered %d", form, rec.Code)
+		}
+	}
+	if show.inter != interlude.Default {
+		t.Errorf("settings changed to %+v", show.inter)
+	}
+	if rec := postForm(h, "/interludes", "place=&every=5"); rec.Code != http.StatusSeeOther || show.inter.Every != 5 {
+		t.Errorf("all off without a place answered %d, settings %+v", rec.Code, show.inter)
+	}
+}
+
+func TestShowInterludeNow(t *testing.T) {
+	_, show, h := newServerWithSlideshow(t)
+	if rec := postForm(h, "/interludes/show/radar", ""); rec.Code != http.StatusSeeOther || len(show.shownK) != 1 || show.shownK[0] != interlude.Radar {
+		t.Errorf("show radar answered %d, shown %v", rec.Code, show.shownK)
+	}
+	if rec := postForm(h, "/interludes/show/tides", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown interlude answered %d", rec.Code)
+	}
+	show.showErr = errors.New("rainviewer answered 503")
+	rec := postForm(h, "/interludes/show/forecast", "")
+	if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "rainviewer answered 503") {
+		t.Errorf("failure answered %d without saying why", rec.Code)
 	}
 }

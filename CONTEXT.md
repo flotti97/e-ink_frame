@@ -35,3 +35,19 @@ _Avoid_: Caption, label
 **Dashboard**:
 A Home Assistant dashboard, fetched as a picture from a screenshot add-on and shown instead of the Slideshow while switched on.
 _Avoid_: Home screen, status page
+
+**Interlude**:
+A page the Frame draws itself, the Forecast or the Radar, shown in place of a Slide after every few Slides and staying up as long as one. Interludes that are on follow each other in a round.
+_Avoid_: Weather slide, intermission, widget
+
+**Forecast**:
+The Interlude with the weather at the Place: now, hour by hour for two days, and day by day for a week.
+_Avoid_: Weather report
+
+**Radar**:
+The Interlude with a map of where it rained or snowed around the Place in the last few minutes.
+_Avoid_: Rain map, precipitation map
+
+**Place**:
+Where the Forecast and the Radar are for, looked up by name, with the height the Forecast is for.
+_Avoid_: Location (an Image's, as its Tag shows)

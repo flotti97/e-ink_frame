@@ -20,6 +20,7 @@ import (
 
 	"github.com/flotti97/e-ink_frame/clock"
 	"github.com/flotti97/e-ink_frame/dashboard"
+	"github.com/flotti97/e-ink_frame/interlude"
 	"github.com/flotti97/e-ink_frame/internal/atomicfile"
 	"github.com/flotti97/e-ink_frame/it8951"
 	"github.com/flotti97/e-ink_frame/library"
@@ -91,8 +92,15 @@ type Slideshow struct {
 	// Fetch gets the dashboard at url, fitted to the panel. Nil means
 	// dashboard.Fetch.
 	Fetch func(ctx context.Context, url string) (*image.Gray, error)
-	// ConfigPath is the config file SetClock, SetTag, SetDashboard and
-	// SetSlideInterval save to; "" saves nothing.
+	// Interludes, while any is on, take the place of a Slide after every
+	// Interludes.Every Slides. Set it before Run; afterwards use
+	// SetInterludes.
+	Interludes interlude.Settings
+	// DrawInterlude fetches and draws an Interlude for the panel. Nil means
+	// interlude.Draw.
+	DrawInterlude func(ctx context.Context, k interlude.Kind, set interlude.Settings, now time.Time) (*image.Gray, error)
+	// ConfigPath is the config file SetClock, SetTag, SetDashboard,
+	// SetInterludes and SetSlideInterval save to; "" saves nothing.
 	ConfigPath string
 
 	// Now is the time the Clock shows. Nil means time.Now.
@@ -101,10 +109,11 @@ type Slideshow struct {
 	// Wait blocks for d or until ctx is done. Nil means a real timer.
 	Wait func(ctx context.Context, d time.Duration) error
 
-	refresh sync.Mutex  // one Refresh at a time; guards the fields below
-	clean   *image.Gray // the Slide on the panel, without the Clock
-	inked   bool        // the Clock is written on the panel
-	dashes  int         // dashboards shown in a row
+	refresh  sync.Mutex  // one Refresh at a time; guards the fields below
+	clean    *image.Gray // the Slide on the panel, without the Clock
+	inked    bool        // the Clock is written on the panel
+	dashes   int         // dashboards shown in a row
+	schedule interlude.Schedule
 
 	mu          sync.Mutex    // guards the fields below; never held during a Refresh
 	onPanel     string        // ID of the Slide the panel shows
@@ -225,6 +234,29 @@ func (s *Slideshow) SetDashboard(d dashboard.Settings) error {
 		return nil
 	}
 	return SaveDashboard(s.ConfigPath, d)
+}
+
+// InterludeSettings returns which Interludes are shown, how often and for
+// where. It never waits for a Refresh.
+func (s *Slideshow) InterludeSettings() interlude.Settings {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.Interludes
+}
+
+// SetInterludes changes which Interludes are shown, how often and for where,
+// and saves that to ConfigPath. The next round of Interludes follows them.
+func (s *Slideshow) SetInterludes(set interlude.Settings) error {
+	if err := set.Validate(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Interludes = set
+	if s.ConfigPath == "" {
+		return nil
+	}
+	return SaveInterludes(s.ConfigPath, set)
 }
 
 // Limits of the time between Slides, as SetSlideInterval takes it.
@@ -437,6 +469,13 @@ func (s *Slideshow) timedStep(gen uint64) error {
 		return s.showDashboard()
 	}
 	s.dashes = 0
+	if k, ok := s.schedule.Next(s.InterludeSettings()); ok {
+		err := s.showInterlude(k)
+		if err == nil {
+			return nil
+		}
+		s.Log.Printf("%v; showing a Slide instead", err)
+	}
 	return s.step()
 }
 
@@ -479,7 +518,11 @@ func (s *Slideshow) step() error {
 	if !ok {
 		return nil
 	}
-	return s.show(id)
+	if err := s.show(id); err != nil {
+		return err
+	}
+	s.schedule.Slide()
+	return nil
 }
 
 // ShowNow puts the Slide with this ID on the panel straight away. It counts
@@ -507,6 +550,48 @@ func (s *Slideshow) ShowNow(id string) error {
 	if s.restartWait != nil {
 		s.restartWait()
 	}
+	return nil
+}
+
+// ShowInterlude puts Interlude k on the panel straight away, for the Place
+// in the Interlude settings, even while it is off. The next Slide follows a
+// full Interval later.
+func (s *Slideshow) ShowInterlude(k interlude.Kind) error {
+	s.refresh.Lock()
+	defer s.refresh.Unlock()
+	if err := s.showInterlude(k); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.manual++
+	if s.restartWait != nil {
+		s.restartWait()
+	}
+	return nil
+}
+
+// showInterlude fetches and draws Interlude k and puts it up. When that
+// fails the panel keeps what it shows.
+func (s *Slideshow) showInterlude(k interlude.Kind) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	draw := s.DrawInterlude
+	if draw == nil {
+		draw = interlude.Draw
+	}
+	start := time.Now()
+	g, err := draw(ctx, k, s.InterludeSettings(), s.now())
+	if err != nil {
+		return fmt.Errorf("%s: %w", k, err)
+	}
+	if err := s.Panel.Show(g); err != nil {
+		s.clean = nil
+		return fmt.Errorf("showing the %s: %w", k, err)
+	}
+	s.clean, s.inked = nil, false
+	s.setOnPanel("")
+	s.Log.Printf("%s: fetched, drawn and shown in %s", k, time.Since(start).Round(100*time.Millisecond))
 	return nil
 }
 

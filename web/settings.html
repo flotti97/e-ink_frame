@@ -5,6 +5,23 @@
       <label class="field"><span>Change the Slide every</span><span class="unit"><input type="number" name="interval" min="{{.MinMins}}" max="{{.MaxMins}}" value="{{.SlideMins}}" required> min</span></label>
       <footer><button type="submit">Save</button></footer>
     </form>
+    <form class="card weather" action="/interludes" method="post">
+      <header><h2>Weather</h2><p class="hint">Every few photos, the Frame shows the forecast or a rain radar map instead.</p></header>
+      <label class="field"><span>Place</span><input type="text" name="place" value="{{.Inter.Place.Label}}" placeholder="Town, or latitude, longitude" autocomplete="off"></label>
+      {{with .Inter.Place}}{{if .Name}}<p class="hint place">{{printf "%.4f, %.4f" .Lat .Lon}}</p>{{end}}{{end}}
+      <label class="field"><span>Forecast for the height of</span><span class="unit"><input type="number" name="elevation" min="-500" max="9000" step="1" value="{{printf "%.0f" .Inter.Place.Elevation}}"{{if not .Inter.Place.Name}} disabled{{end}}> m</span></label>
+      <label class="field"><span>Show the forecast</span><input class="switch" type="checkbox" role="switch" name="forecast" value="true"{{if .Inter.Forecast}} checked{{end}}></label>
+      <label class="field"><span>Show the radar</span><input class="switch" type="checkbox" role="switch" name="radar" value="true"{{if .Inter.Radar}} checked{{end}}></label>
+      <label class="field"><span>After every</span><span class="unit"><input type="number" name="every" min="{{.MinEvery}}" max="{{.MaxEvery}}" value="{{.Inter.Every}}" required> photos</span></label>
+      <p class="hint">Each stays up as long as a photo. A new place comes with its own height; set a higher one for the slopes.</p>
+      <footer>
+        <button class="outline" type="submit" form="show-forecast"{{if not .Inter.Place.Name}} disabled{{end}}>Show forecast now</button>
+        <button class="outline" type="submit" form="show-radar"{{if not .Inter.Place.Name}} disabled{{end}}>Show radar now</button>
+        <button type="submit">Save</button>
+      </footer>
+    </form>
+    <form id="show-forecast" action="/interludes/show/forecast" method="post" hidden></form>
+    <form id="show-radar" action="/interludes/show/radar" method="post" hidden></form>
     <form class="card clock" action="/clock" method="post">
       <header><h2>Ghost clock</h2><p class="hint">Writes the time onto the photo by hand.</p></header>
       <label class="field"><span>Show the clock</span><input class="switch" type="checkbox" role="switch" name="on" value="true"{{if .Clock.On}} checked{{end}}></label>

@@ -64,15 +64,18 @@ button.sm { height: 32px; padding: 0 10px; }
 .field { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); }
 .field:first-of-type { border-top: 0; padding-top: 0; }
 .field > span { font-size: .875rem; font-weight: 500; }
-.field input[type=number], .field input[type=url], .field select { font: inherit; font-size: .875rem; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); }
+.field input[type=number], .field input[type=url], .field input[type=text], .field select { font: inherit; font-size: .875rem; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); }
 .field input[type=number] { width: 6em; }
-.field input[type=url] { flex: 1; min-width: 0; max-width: 24em; }
+.field input[type=url], .field input[type=text] { flex: 1; min-width: 0; max-width: 24em; }
+.field input:disabled { opacity: .5; }
 .unit { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .875rem; }
 .switch { appearance: none; margin: 0; width: 40px; height: 22px; border-radius: 999px; background: var(--line); position: relative; cursor: pointer; transition: background .2s; flex: none; }
 .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .2); transition: transform .2s; }
 .switch:checked { background: var(--primary); }
 .switch:checked::after { transform: translateX(18px); background: var(--on-primary); }
-.interval footer, .clock footer, .dashboard footer, .tags footer { display: flex; justify-content: flex-end; margin-top: 12px; }
+.interval footer, .clock footer, .dashboard footer, .tags footer, .weather footer { display: flex; justify-content: flex-end; margin-top: 12px; }
+.weather footer { flex-wrap: wrap; gap: 8px; }
+.weather .place { margin: -6px 0 6px; text-align: right; }
 
 /* Problems */
 .problems { padding: 12px 16px; border: 1px solid var(--bad); border-radius: var(--radius); background: var(--bad-soft); color: var(--bad); font-size: .875rem; }

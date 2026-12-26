@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/flotti97/e-ink_frame/forecast"
 	"github.com/flotti97/e-ink_frame/geotag"
 	"github.com/flotti97/e-ink_frame/it8951"
 	"github.com/flotti97/e-ink_frame/library"
@@ -85,11 +86,14 @@ func run(configPath, fakePanel string, logger *log.Logger) error {
 		Clock:      cfg.Clock,
 		Tag:        cfg.Tag,
 		Dashboard:  cfg.Dashboard,
+		Interludes: cfg.Interludes,
 		ConfigPath: configPath,
 	}
 	srv := &http.Server{
-		Addr:              cfg.Listen,
-		Handler:           web.New(lib, show, (&geotag.Nominatim{}).Locate),
+		Addr: cfg.Listen,
+		Handler: web.New(lib, show, (&geotag.Nominatim{}).Locate, func(ctx context.Context, name string) (forecast.Place, error) {
+			return forecast.Search(ctx, nil, name)
+		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       10 * time.Minute, // big uploads over slow Wi-Fi
 	}
