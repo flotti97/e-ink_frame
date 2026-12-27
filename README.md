@@ -23,7 +23,7 @@ The terms **Frame**, **Image**, **Slide**, **Slideshow**, **Refresh**, **Interlu
 
 ## The look
 
-The upload page is drawn in ink on paper, and works on an e-ink screen too: black on the panel's own white, no fades, and nothing that only shows on hover. The machine at the top has the Slide on the panel on its screen. The artwork in `web/static/ink` is made with `go run ./cmd/inkart web/static/ink`; the lettering is Fontdiner Swanky (Apache License) and Patrick Hand.
+The upload page is drawn in ink on paper, and works on an e-ink screen too: black on the panel's own white, no fades, and nothing that only shows on hover. The machine at the top has the Slide on the panel on its screen. The artwork in `web/static/ink` is made with `go run ./cmd/inkart web/static/ink`; the lettering is Permanent Marker and Patrick Hand, two of the Tag fonts.
 
 ## On a phone
 
