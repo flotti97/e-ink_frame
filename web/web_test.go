@@ -772,3 +772,51 @@ func TestShowInterludeNow(t *testing.T) {
 		t.Errorf("failure answered %d without saying why", rec.Code)
 	}
 }
+
+func TestPageIsAnInstallableAppThatTakesSharedImages(t *testing.T) {
+	lib, h := newServer(t)
+	if page := get(h, "/").Body.String(); !strings.Contains(page, `rel="manifest" href="/static/manifest.webmanifest"`) {
+		t.Error("the page doesn't link the manifest")
+	}
+	rec := get(h, "/static/manifest.webmanifest")
+	if ct := rec.Header().Get("Content-Type"); ct != "application/manifest+json" {
+		t.Errorf("manifest served as %q", ct)
+	}
+	var m struct {
+		Icons []struct{ Src, Sizes string }
+		Share struct {
+			Action string
+			Params struct{ Files []struct{ Name string } }
+		} `json:"share_target"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range m.Icons {
+		cfg, err := png.DecodeConfig(get(h, i.Src).Body)
+		if err != nil || fmt.Sprintf("%dx%d", cfg.Width, cfg.Height) != i.Sizes {
+			t.Errorf("icon %s is %dx%d (%v), want %s", i.Src, cfg.Width, cfg.Height, err, i.Sizes)
+		}
+	}
+	if sw := get(h, "/sw.js"); sw.Code != http.StatusOK || !strings.HasPrefix(sw.Header().Get("Content-Type"), "text/javascript") {
+		t.Errorf("service worker answered %d %s", sw.Code, sw.Header().Get("Content-Type"))
+	}
+
+	// What the phone posts if the service worker isn't running.
+	if len(m.Share.Params.Files) != 1 {
+		t.Fatal("the manifest takes no shared files")
+	}
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	part, _ := w.CreateFormFile(m.Share.Params.Files[0].Name, "shared.png")
+	part.Write(pngBytes(t, 80))
+	w.Close()
+	req := httptest.NewRequest(http.MethodPost, m.Share.Action, &body)
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	req.Header.Set("Sec-Fetch-Site", "none")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if entries, _ := lib.List(); rec.Code != http.StatusSeeOther || len(entries) != 1 {
+		t.Errorf("sharing answered %d and left %d Images, want a redirect and 1", rec.Code, len(entries))
+	}
+}

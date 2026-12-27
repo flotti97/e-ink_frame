@@ -21,6 +21,15 @@ The upload page is a gallery of Images with delete buttons, a "show now" button 
 
 The terms **Frame**, **Image**, **Slide**, **Slideshow**, **Refresh**, **Interlude**, **Forecast**, **Radar** and **Place** are defined in [CONTEXT.md](CONTEXT.md).
 
+## On a phone
+
+The upload page is an installable app (a PWA). Once it's installed on Android, **E-Ink Frame** is in the share sheet: share JPEG or PNG photos to it from the gallery, and the app opens and uploads them.
+
+- **Android:** Chrome installs apps and shares to them only when the page is served over HTTPS, and the Frame itself speaks plain HTTP. To use it without HTTPS, open `chrome://flags/#unsafely-treat-insecure-origin-as-secure` on the phone, enter `http://<pi-address>:8080`, enable it and relaunch. Then open the page and choose **Install app** in Chrome's menu. This has to be done on each phone.
+- **iPhone:** Safari can add the page to the home screen, but iOS doesn't let web apps into the share sheet. A Shortcut does the same job, over plain HTTP too. In the Shortcuts app, make one that has **Show in Share Sheet** on and accepts images, with these actions: **Repeat with Each** item of the Shortcut Input; in it, **Convert Image** to JPEG, then **Get Contents of URL** `http://<pi-address>:8080/upload` with method POST, request body Form, and a File field named `images` holding the converted image.
+
+The icon is [icon/icon.png](icon/icon.png); the sizes the page uses are in `web/static`, made with ImageMagick (`magick icon/icon.png -strip -resize 512x512 web/static/icon-512.png`, and so on; `favicon.png` is cropped to the drop).
+
 ## Home Assistant dashboard
 
 The Frame can show a Home Assistant **Dashboard** instead of the Slideshow. It doesn't render the dashboard itself; a screenshot add-on on Home Assistant does that, and the Frame downloads the picture.

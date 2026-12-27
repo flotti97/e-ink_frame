@@ -41,8 +41,10 @@ const maxUpload = 200 << 20
 //go:embed *.html
 var pages embed.FS
 
-// static holds the page's script for rendering Slides in the browser, and the
-// WASM build of the slide package it runs, which go generate puts there.
+// static holds the icons, the web app manifest and the service worker that
+// make the page an app a phone can install and share Images to, the page's
+// script for rendering Slides in the browser, and the WASM build of the slide
+// package it runs, which go generate puts there.
 // Without the WASM build the page leaves rendering to the Frame.
 //
 //go:generate sh -c "GOOS=js GOARCH=wasm go build -trimpath -ldflags=-s -o static/slide.wasm ../cmd/slidewasm && cp \"$(go env GOROOT)/lib/wasm/wasm_exec.js\" static/"
@@ -99,6 +101,7 @@ func New(lib *library.Library, show Slideshow, locate Locate, search Search) htt
 	mux.HandleFunc("GET /settings", s.settings)
 	mux.HandleFunc("GET /images/{id}", s.image)
 	mux.HandleFunc("POST /upload", s.upload)
+	mux.HandleFunc("POST /share", s.upload) // from a phone's share sheet, when the service worker didn't take it
 	mux.HandleFunc("POST /delete/{id}", s.delete)
 	mux.HandleFunc("POST /show/{id}", s.showNow)
 	mux.HandleFunc("POST /interval", s.setInterval)
@@ -113,6 +116,8 @@ func New(lib *library.Library, show Slideshow, locate Locate, search Search) htt
 	mux.HandleFunc("POST /tags/auto", s.autoTagAll)
 	mux.HandleFunc("GET /fonts/{file}", s.font)
 	mux.HandleFunc("GET /slides/{file}", s.slide)
+	mux.HandleFunc("GET /sw.js", s.serviceWorker)
+	mux.HandleFunc("GET /static/manifest.webmanifest", s.manifest)
 	mux.Handle("GET /static/", http.FileServerFS(static))
 	// There is no login, so refuse form posts that other websites make the
 	// browser send to the Frame.
@@ -528,6 +533,18 @@ func (s *server) font(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.NotFound(w, r)
+}
+
+// serviceWorker serves sw.js from the root, as a service worker only sees
+// requests below its own path.
+func (s *server) serviceWorker(w http.ResponseWriter, r *http.Request) {
+	http.ServeFileFS(w, r, static, "static/sw.js")
+}
+
+// manifest serves the web app manifest, whose type Go doesn't know.
+func (s *server) manifest(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/manifest+json")
+	http.ServeFileFS(w, r, static, "static/manifest.webmanifest")
 }
 
 func (s *server) slide(w http.ResponseWriter, r *http.Request) {

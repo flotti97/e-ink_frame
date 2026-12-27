@@ -71,13 +71,11 @@ function renderInBrowser(file) {
   }));
 }
 
-document.querySelector("form.upload").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const form = ev.target;
+async function uploadAll(files) {
+  const form = document.querySelector("form.upload");
   const input = form.elements.images;
   const button = form.querySelector("button");
   const list = document.getElementById("upload-status");
-  const files = [...input.files];
   list.replaceChildren();
   list.hidden = false;
   button.disabled = input.disabled = true;
@@ -130,6 +128,11 @@ document.querySelector("form.upload").addEventListener("submit", async (ev) => {
   }
   form.reset();
   showChosen();
+}
+
+document.querySelector("form.upload").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  uploadAll([...ev.target.elements.images.files]);
 });
 
 // Name what is chosen, and let Images be dropped anywhere on the drop zone.
@@ -149,6 +152,30 @@ drop.addEventListener("drop", (ev) => {
   upload.elements.images.files = ev.dataTransfer.files;
   showChosen();
 });
+
+// Upload what a phone shared with the installed app; the service worker,
+// sw.js, left it in a cache.
+async function uploadShared() {
+  history.replaceState(null, "", "/"); // so a reload doesn't come back here
+  const files = [];
+  if ("caches" in window) {
+    const cache = await caches.open("shared");
+    for (const key of await cache.keys()) {
+      const res = await cache.match(key);
+      // Only the page that removes an Image uploads it.
+      if (!res || !(await cache.delete(key))) continue;
+      files.push(new File([await res.blob()], decodeURIComponent(res.headers.get("X-Name")), { type: res.headers.get("Content-Type") }));
+    }
+  }
+  if (files.length > 0) return uploadAll(files);
+  const li = document.createElement("li");
+  li.className = "bad";
+  li.textContent = "No JPEG or PNG arrived. Share it again, or choose it here.";
+  const list = document.getElementById("upload-status");
+  list.replaceChildren(li);
+  list.hidden = false;
+}
+if (new URLSearchParams(location.search).has("shared")) uploadShared();
 </script>
 </body>
 </html>

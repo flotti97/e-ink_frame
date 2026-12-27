@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} · E-Ink Frame</title>
 <link rel="stylesheet" href="/static/page.css">
+<link rel="icon" href="/static/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="manifest" href="/static/manifest.webmanifest">
+<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)">
+<script>
+// Browsers only offer this over HTTPS or on localhost.
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(console.error);
+</script>
 </head>
 <body style="--tag-font: tag-{{.Tag.Font}}">
 <main>
