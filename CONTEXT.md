@@ -1,4 +1,4 @@
-# E-Ink Frame
+# Ink Machine
 
 A picture frame built around an e-paper panel that rotates through a collection of photos, slowly and without a backlight.
 

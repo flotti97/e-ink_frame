@@ -1,13 +1,13 @@
 {
   "id": "/",
-  "name": "E-Ink Frame",
-  "short_name": "Frame",
-  "description": "Send photos to the E-Ink Frame.",
+  "name": "Ink Machine",
+  "short_name": "Ink Machine",
+  "description": "Send photos to the Ink Machine.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#fafafa",
-  "theme_color": "#fafafa",
+  "background_color": "#dddbd2",
+  "theme_color": "#dddbd2",
   "icons": [
     { "src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

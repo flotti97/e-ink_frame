@@ -3,13 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Title}} · E-Ink Frame</title>
+<title>{{.Title}} · Ink Machine</title>
 <link rel="stylesheet" href="/static/page.css">
 <link rel="icon" href="/static/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <link rel="manifest" href="/static/manifest.webmanifest">
-<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#dddbd2">
 <script>
 // Browsers only offer this over HTTPS or on localhost.
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(console.error);
@@ -18,10 +17,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 <body style="--tag-font: tag-{{.Tag.Font}}">
 <main>
   <header class="top">
-    <div>
-      <h1>E-Ink Frame</h1>
-      <p>Photos that change slowly, without a backlight.</p>
-    </div>
+    <h1><a href="/">Ink Machine</a></h1>
     <nav>
       <a href="/"{{if eq .Title "Slideshow"}} aria-current="page"{{end}}>Slideshow</a>
       <a href="/settings"{{if eq .Title "Settings"}} aria-current="page"{{end}}>Settings</a>

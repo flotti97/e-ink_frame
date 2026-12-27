@@ -1,10 +1,14 @@
 {{define "gallery.html"}}{{template "top" .}}
+  <div class="feed">
+  <div class="machine">
+    <img class="drawing" src="/static/ink/machine.svg" width="1000" height="640" alt="">
+    {{range .Entries}}{{if eq .ID $.Current}}<a class="screen" href="/images/{{.ID}}"><img src="/slides/{{.ID}}.png" alt="On the Frame now: {{.Name}}"></a>{{end}}{{end}}
+  </div>
   <form class="card upload" action="/upload" method="post" enctype="multipart/form-data">
-    <header><h2>Add Images</h2><p class="hint">JPEG or PNG. Each one becomes a Slide.</p></header>
+    <header><h2>Feed the machine</h2><p class="hint">JPEG or PNG. Each one becomes a Slide.</p></header>
     <label class="drop">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
-      <strong>Drop images here</strong>
-      <span>or click to choose</span>
+      <strong>Drop photos here</strong>
+      <span>or tap to choose</span>
       <input type="file" name="images" accept="image/jpeg,image/png" multiple required>
     </label>
     <div class="row">
@@ -13,6 +17,7 @@
     </div>
     <ul class="status" id="upload-status" aria-live="polite" hidden></ul>
   </form>
+  </div>
   <div class="gallery-head"><h2>Slideshow</h2>{{with .Entries}}<span class="count">{{len .}} total</span>{{end}}</div>
   {{if .Entries}}
   <ul class="gallery">
@@ -21,22 +26,24 @@
       {{if eq .ID $.Current}}<span class="badge">On the Frame now</span>{{end}}
       <div class="thumb">
         <img src="/slides/{{.ID}}.png" alt="{{.Name}}" loading="lazy">
-        <div class="actions">
-          <form action="/show/{{.ID}}" method="post">
-            <button class="icon" type="submit" title="Show now" aria-label="Show {{.Name}} now"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
-          </form>
-          <a class="icon" href="/images/{{.ID}}" title="Settings" aria-label="Settings for {{.Name}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></a>
-          <form action="/delete/{{.ID}}" method="post" onsubmit="return confirm('Delete this Image?')">
-            <button class="icon danger" type="submit" title="Delete" aria-label="Delete {{.Name}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14"/></svg></button>
-          </form>
-        </div>
       </div>
       <div class="meta">
         <form class="location" action="/location/{{.ID}}" method="post">
           <input type="text" name="location" value="{{.Location}}" maxlength="{{$.MaxLoc}}" placeholder="Add a location…" aria-label="Location of {{.Name}}">
           <button class="icon save" type="submit" title="Save location" aria-label="Save location of {{.Name}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></button>
         </form>
-        <span class="name" title="{{.Name}}">{{.Name}}</span>
+        <div class="under">
+          <span class="name" title="{{.Name}}">{{.Name}}</span>
+          <div class="actions">
+            <form action="/show/{{.ID}}" method="post">
+              <button class="icon" type="submit" title="Show now" aria-label="Show {{.Name}} now"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+            </form>
+            <a class="icon" href="/images/{{.ID}}" title="Settings" aria-label="Settings for {{.Name}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></a>
+            <form action="/delete/{{.ID}}" method="post" onsubmit="return confirm('Delete this Image?')">
+              <button class="icon danger" type="submit" title="Delete" aria-label="Delete {{.Name}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14"/></svg></button>
+            </form>
+          </div>
+        </div>
       </div>
     </li>
     {{end}}

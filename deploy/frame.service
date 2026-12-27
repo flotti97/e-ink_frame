@@ -1,5 +1,5 @@
 [Unit]
-Description=E-Ink Frame: Slideshow and upload page
+Description=Ink Machine: Slideshow and upload page
 After=network.target
 
 [Service]
